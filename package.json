@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "build": "npx tsc --ignoreConfig --target es2019 --types google-apps-script --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --skipLibCheck --outDir dist src/Code.ts"
+  },
   "devDependencies": {
     "@types/google-apps-script": "^2.0.13",
     "typescript": "^7.0.2"

@@ -5,625 +5,789 @@
  * ==========================================================================
  *
  * 【システム概要】
- * 本スクリプトは、個人・組織向けの統合ポータルWebアプリケーション「マイポータル」の
+ * 本スクリプトは、個人・複数ユーザー共有向けの統合ポータルWebアプリケーション「マイポータル」の
  * サーバー側バックエンドロジック (Google Apps Script) を担当します。
- * スプレッドシートをデータベースとして活用し、Google Workspace API (Gmail, Calendar, Tasks, Drive)
- * と連携して各種機能を提供します。
+ * ユーザーごとの個人データ（設定・ブックマーク）は
+ * PropertiesService.getUserProperties() に完全分離して保存し、
+ * Google Workspace API (Gmail, Calendar, Tasks, Drive) と連携して各種機能を提供します。
  *
  * 【主な機能モジュール】
  * 1. Webアプリの配信 (doGet による HTML/SPA のレンダリング)
- * 2. ログ管理・監査機能 (__LOG__ シートへの操作履歴記録)
- * 3. ユーザー設定・個人シート管理 (テーマ、ダークモード等の永続化)
- * 4. 利用規約同意管理 (__TERMS__ シートおよび各ユーザーシートによる規約同意制御)
- * 5. ブックマーク管理 (CRUD処理、アイコン設定、ドラッグ＆ドロップ並び替え)
- * 6. Gmail 連携 (受信トレイの最新メール一覧取得・プレビュー)
- * 7. Google カレンダー連携 (週単位の予定取得、終日・時間指定予定の追加/編集/削除)
- * 8. Google Tasks 連携 (タスク一覧取得、完了チェック、タスクの追加/編集/削除/リスト間移動、タスクリストの追加/名前変更/削除)
- * 9. QRコード Drive 保存 (生成したQRコード画像のGoogle Driveへの保存)
+ * 2. 構造化監査ログ出力 (console.log / Cloud Logging 連携)
+ * 3. ユーザー設定管理 (UserProperties によるユーザー完全分離)
+ * 4. ブックマーク管理 (チャンク分割保存・CRUD処理・ドラッグ＆ドロップ並び替え)
+ * 5. Gmail 連携 (受信トレイの最新メール一覧取得・プレビュー)
+ * 6. Google カレンダー連携 (週単位の予定取得、終日・時間指定予定の追加/編集/削除)
+ * 7. Google Tasks 連携 (タスク一覧取得、完了チェック、タスクの追加/編集/削除/リスト間移動、タスクリスト管理)
+ * 8. QRコード Drive 保存 (生成したQRコード画像の本人マイドライブへの保存)
  *
- * 【スプレッドシート構成】
- * - [__LOG__]   : システム全体の操作ログ（日時, ユーザー, 操作, 詳細）
- * - [__TERMS__] : 全ユーザーの利用規約同意ステータス一覧（ユーザー, 同意ステータス, 同意日時, 最終更新日時）
- * - [メールアドレス名シート] : 各ユーザーの専用シート
- *     - 1行目   : 設定情報 (__SETTINGS__, theme, ocean, darkMode, false, termsAgreed, false, termsAgreedAt, '', 'categoryOrder', '[]')
- *     - 2行目   : ブックマークヘッダー (__BOOKMARKS__, タイトル, URL, カテゴリ, アイコン, 追加日時)
- *     - 3行目〜 : 登録済みブックマークデータ
+ * 【UserProperties キー構成（各ユーザーごとに完全隔離）】
+ * - settings        : ユーザー設定 JSON ({ theme, darkMode, categoryOrder })
+ * - bookmarks_count : ブックマーク保存チャンク数（文字列）
+ * - bookmarks_0..N  : ブックマーク配列の分割JSON（1チャンク最大8000バイト、合計最大400KB / 500件）
+ * - qrFolderId      : QRコード保存先フォルダID（本人所有フォルダ）
  * ==========================================================================
  */
+/* ==========================================================================
+ * 定数定義
+ * ========================================================================== */
+const ALLOWED_THEMES = ['ocean', 'sunset', 'forest', 'lavender', 'rose'];
+const PROP_SETTINGS = 'settings';
+const PROP_BM_COUNT = 'bookmarks_count';
+const PROP_BM_PREFIX = 'bookmarks_';
+const PROP_QR_FOLDER = 'qrFolderId';
+const CHUNK_MAX_BYTES = 8000; // UserProperties の1値あたりの上限(9KB)に対する安全マージン
+const BOOKMARKS_MAX_TOTAL_BYTES = 400000; // UserProperties 全体の上限(500KB)に対する安全マージン
+const MAX_BOOKMARKS = 500;
+const MAX_TITLE = 200;
+const MAX_URL = 2048;
+const MAX_CATEGORY = 50;
+const MAX_CATEGORIES = 100;
+const QR_MAX_BASE64_LEN = 2800000; // 約2MB
+const QR_MIME_EXT = {
+    'image/png': '.png',
+    'image/jpeg': '.jpg',
+    'image/svg+xml': '.svg'
+};
+const QR_FOLDER_NAME = 'マイポータル - QRコード';
+/* ==========================================================================
+ * 内部ヘルパー関数（末尾 `_` により google.script.run から非公開）
+ * ========================================================================== */
+/**
+ * クライアントへそのまま返してよい業務エラーを生成する
+ * @param {string} msg - エラーメッセージ
+ * @returns {Error} UserError インスタンス
+ */
+function userError_(msg) {
+    const err = new Error(msg);
+    err.name = 'UserError';
+    return err;
+}
+/**
+ * 例外をクライアント向けの安全なエラーメッセージに変換する
+ * - UserError はそのまま返し、予期しない内部エラーは console.error に記録して汎用文言を返す
+ * @param {unknown} e - 捕捉された例外
+ * @returns {string} クライアント返却用メッセージ
+ */
+function toClientError_(e) {
+    if (e instanceof Error && e.name === 'UserError') {
+        return e.message;
+    }
+    console.error(e);
+    return '処理中にエラーが発生しました';
+}
+/**
+ * 現在実行中の認証済みユーザーのメールアドレスを取得する
+ * @returns {string} メールアドレス
+ */
+function getActiveEmail_() {
+    const email = Session.getActiveUser().getEmail();
+    if (!email) {
+        throw userError_('ユーザーを特定できません。Googleアカウントでログインしてください');
+    }
+    return email;
+}
+/**
+ * 例外を投げずにメールアドレスを取得する（ログ出力・catchブロック用）
+ * @returns {string} メールアドレス（取得失敗時は空文字）
+ */
+function safeEmail_() {
+    try {
+        return Session.getActiveUser().getEmail() || '';
+    }
+    catch (_e) {
+        return '';
+    }
+}
+/**
+ * 操作ログを構造化JSONとして console.log (Cloud Logging) へ出力する
+ * - 絶対に例外を投げず、再帰呼び出しも行わない
+ * @param {string} action - 操作カテゴリ
+ * @param {string} detail - 操作概要（ユーザー入力の生値は含めない）
+ */
+function log_(action, detail) {
+    try {
+        console.log(JSON.stringify({
+            ts: new Date().toISOString(),
+            user: safeEmail_(),
+            action: action,
+            detail: detail
+        }));
+    }
+    catch (_e) {
+        // ログ出力失敗時は握りつぶす
+    }
+}
+/**
+ * ユーザー単位の排他ロックを取得して処理を実行する
+ * @param {() => T} fn - ロック内で実行する処理
+ * @returns {T} 実行結果
+ */
+function withUserLock_(fn) {
+    const lock = LockService.getUserLock();
+    if (!lock.tryLock(10000)) {
+        throw userError_('他の処理が実行中です。しばらくしてから再度お試しください');
+    }
+    try {
+        return fn();
+    }
+    finally {
+        lock.releaseLock();
+    }
+}
+/**
+ * 現在のユーザー専用の UserProperties ストアを取得する
+ * @returns {GoogleAppsScript.Properties.Properties} UserProperties
+ */
+function props_() {
+    return PropertiesService.getUserProperties();
+}
+/**
+ * 文字列の UTF-8 バイト長を算出する（純粋JS実装）
+ * @param {string} s - 対象文字列
+ * @returns {number} UTF-8 バイト数
+ */
+function utf8Bytes_(s) {
+    let bytes = 0;
+    for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code < 0x80) {
+            bytes += 1;
+        }
+        else if (code < 0x800) {
+            bytes += 2;
+        }
+        else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+            const next = s.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) {
+                bytes += 4;
+                i++;
+            }
+            else {
+                bytes += 3;
+            }
+        }
+        else {
+            bytes += 3;
+        }
+    }
+    return bytes;
+}
+/**
+ * 単一行文字列をサニタイズし、制御文字除去・前後空白トリム・文字数制限を行う
+ * @param {unknown} v - 入力値
+ * @param {number} max - 最大文字数
+ * @returns {string} サニタイズ済み文字列
+ */
+function sanitizeString_(v, max) {
+    if (typeof v !== 'string')
+        return '';
+    return v.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max);
+}
+/**
+ * 複数行テキスト（説明・メモ等）から改行・タブ以外の制御文字を除去して長さを制限する
+ * @param {unknown} v - 入力値
+ * @param {number} max - 最大文字数
+ * @returns {string} サニタイズ済み文字列
+ */
+function sanitizeMultilineString_(v, max) {
+    if (typeof v !== 'string')
+        return '';
+    return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, max);
+}
+/**
+ * URL が安全な http:// または https:// 形式かを検証する
+ * @param {unknown} u - 検証対象
+ * @returns {boolean} 安全なURLであれば true
+ */
+function isSafeUrl_(u) {
+    if (typeof u !== 'string')
+        return false;
+    if (u.length === 0 || u.length > MAX_URL)
+        return false;
+    if (/[\u0000-\u001F\u007F]/.test(u))
+        return false;
+    return /^https?:\/\/[^\s<>"'`]+$/i.test(u);
+}
+/**
+ * Material Symbols アイコン名をサニタイズする
+ * @param {unknown} v - アイコン名
+ * @returns {string} 許可された形式のアイコン名、または 'language'
+ */
+function sanitizeIcon_(v) {
+    if (typeof v === 'string' && /^[a-z0-9_]{1,64}$/.test(v)) {
+        return v;
+    }
+    return 'language';
+}
+/**
+ * ブックマーク1件分の入力値を検証・正規化する
+ * @param {unknown} raw - 生のブックマークオブジェクト
+ * @returns {StoredBookmark} 正規化済みブックマーク
+ */
+function sanitizeBookmark_(raw) {
+    if (!raw || typeof raw !== 'object') {
+        throw userError_('ブックマークの形式が不正です');
+    }
+    const obj = raw;
+    const title = sanitizeString_(obj['title'], MAX_TITLE);
+    if (!title) {
+        throw userError_('タイトルを入力してください');
+    }
+    const rawUrl = typeof obj['url'] === 'string' ? obj['url'].trim() : '';
+    if (!isSafeUrl_(rawUrl)) {
+        throw userError_('URLは http:// または https:// で始まる必要があります');
+    }
+    const category = sanitizeString_(obj['category'], MAX_CATEGORY);
+    const icon = sanitizeIcon_(obj['icon']);
+    let addedAt = new Date().toISOString();
+    if (typeof obj['addedAt'] === 'string' && obj['addedAt'].trim()) {
+        const parsed = new Date(obj['addedAt']);
+        if (!isNaN(parsed.getTime())) {
+            addedAt = obj['addedAt'];
+        }
+    }
+    return {
+        title: title,
+        url: rawUrl,
+        category: category,
+        icon: icon,
+        addedAt: addedAt
+    };
+}
+/**
+ * カテゴリ並び順配列を検証・重複排除して正規化する
+ * @param {unknown} v - カテゴリ配列
+ * @returns {string[]} 正規化済みカテゴリ配列
+ */
+function sanitizeCategoryOrder_(v) {
+    if (!Array.isArray(v))
+        return [];
+    const seen = new Set();
+    const result = [];
+    for (let i = 0; i < v.length; i++) {
+        const cleaned = sanitizeString_(v[i], MAX_CATEGORY);
+        if (!cleaned || seen.has(cleaned))
+            continue;
+        seen.add(cleaned);
+        result.push(cleaned);
+        if (result.length >= MAX_CATEGORIES)
+            break;
+    }
+    return result;
+}
+/**
+ * UserProperties から JSON 値を読み出す
+ * @param {string} key - プロパティキー
+ * @param {T} fallback - 読み込み/パース失敗時のフォールバック値
+ * @returns {T} パース結果またはフォールバック値
+ */
+function readJson_(key, fallback) {
+    try {
+        const raw = props_().getProperty(key);
+        if (!raw)
+            return fallback;
+        return JSON.parse(raw);
+    }
+    catch (_e) {
+        return fallback;
+    }
+}
+/**
+ * ユーザー設定 (theme, darkMode, categoryOrder) を読み出す
+ * @returns {StoredSettings} 正規化済み設定
+ */
+function readSettings_() {
+    const raw = readJson_(PROP_SETTINGS, {});
+    const theme = typeof raw['theme'] === 'string' && ALLOWED_THEMES.indexOf(raw['theme']) !== -1
+        ? raw['theme']
+        : 'ocean';
+    const darkMode = raw['darkMode'] === true;
+    const categoryOrder = sanitizeCategoryOrder_(raw['categoryOrder']);
+    return {
+        theme: theme,
+        darkMode: darkMode,
+        categoryOrder: categoryOrder
+    };
+}
+/**
+ * ユーザー設定を UserProperties に書き込む
+ * @param {StoredSettings} s - 保存する設定
+ */
+function writeSettings_(s) {
+    props_().setProperty(PROP_SETTINGS, JSON.stringify(s));
+}
+/**
+ * 分割保存されたブックマーク配列を UserProperties から全件読み出す
+ * @returns {StoredBookmark[]} ブックマーク配列
+ */
+function readBookmarks_() {
+    const props = props_();
+    const countRaw = props.getProperty(PROP_BM_COUNT);
+    const count = parseInt(countRaw || '0', 10);
+    if (!Number.isFinite(count) || count <= 0) {
+        return [];
+    }
+    const bookmarks = [];
+    for (let i = 0; i < count; i++) {
+        const raw = props.getProperty(PROP_BM_PREFIX + i);
+        if (!raw)
+            continue;
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                for (let j = 0; j < parsed.length; j++) {
+                    const item = parsed[j];
+                    if (item && typeof item === 'object') {
+                        bookmarks.push(item);
+                    }
+                }
+            }
+        }
+        catch (_e) {
+            // 壊れたチャンクは読み飛ばす
+        }
+    }
+    return bookmarks;
+}
+/**
+ * サニタイズ済みブックマーク配列をチャンク分割して UserProperties に保存する
+ * - 件数上限および合計バイト上限を書き込み前に検証する
+ * - 書き込み後に不要になった古いチャンクキーを削除する
+ * @param {StoredBookmark[]} list - 保存するブックマーク配列
+ */
+function writeBookmarks_(list) {
+    if (list.length > MAX_BOOKMARKS) {
+        throw userError_(`ブックマークは最大${MAX_BOOKMARKS}件まで保存できます`);
+    }
+    const chunks = [];
+    let currentChunk = [];
+    let currentBytes = 2; // "[]"
+    for (let i = 0; i < list.length; i++) {
+        const bm = list[i];
+        const itemJson = JSON.stringify(bm);
+        const itemBytes = utf8Bytes_(itemJson);
+        if (itemBytes + 2 > CHUNK_MAX_BYTES) {
+            throw userError_('ブックマーク1件あたりのデータが大きすぎます');
+        }
+        const addedBytes = currentChunk.length === 0 ? itemBytes : 1 + itemBytes; // カンマ分 +1
+        if (currentChunk.length > 0 && currentBytes + addedBytes > CHUNK_MAX_BYTES) {
+            chunks.push(JSON.stringify(currentChunk));
+            currentChunk = [bm];
+            currentBytes = 2 + itemBytes;
+        }
+        else {
+            currentChunk.push(bm);
+            currentBytes += addedBytes;
+        }
+    }
+    if (currentChunk.length > 0) {
+        chunks.push(JSON.stringify(currentChunk));
+    }
+    let totalBytes = 0;
+    for (let i = 0; i < chunks.length; i++) {
+        totalBytes += utf8Bytes_(chunks[i]);
+    }
+    if (totalBytes > BOOKMARKS_MAX_TOTAL_BYTES) {
+        throw userError_('保存容量の上限を超えています');
+    }
+    const props = props_();
+    const oldCountRaw = props.getProperty(PROP_BM_COUNT);
+    const oldCount = Math.max(0, parseInt(oldCountRaw || '0', 10) || 0);
+    const payload = {};
+    payload[PROP_BM_COUNT] = String(chunks.length);
+    for (let i = 0; i < chunks.length; i++) {
+        payload[PROP_BM_PREFIX + i] = chunks[i];
+    }
+    // 第2引数 false で既存キー（settings / qrFolderId 等）を保持したまま一括更新
+    props.setProperties(payload, false);
+    for (let i = chunks.length; i < oldCount; i++) {
+        props.deleteProperty(PROP_BM_PREFIX + i);
+    }
+}
+/**
+ * 日時文字列を Date オブジェクトへパースして検証する
+ * @param {unknown} s - 日時文字列
+ * @returns {Date} パース済み Date
+ */
+function parseDate_(s) {
+    if (typeof s !== 'string' || !s.trim()) {
+        throw userError_('日時の形式が不正です');
+    }
+    const d = new Date(s);
+    if (isNaN(d.getTime())) {
+        throw userError_('日時の形式が不正です');
+    }
+    return d;
+}
+/**
+ * タスクリストID・タスクID などの識別子形式を検証する
+ * @param {unknown} v - 検証対象ID
+ * @param {string} label - エラー表示用の項目名
+ */
+function assertId_(v, label) {
+    if (typeof v !== 'string' || !/^[A-Za-z0-9_\-@.]{1,256}$/.test(v)) {
+        throw userError_(`${label}の形式が不正です`);
+    }
+}
+/**
+ * デフォルトカレンダーを取得する
+ * @returns {GoogleAppsScript.Calendar.Calendar} デフォルトカレンダー
+ */
+function getCalendar_() {
+    return CalendarApp.getDefaultCalendar();
+}
+/**
+ * フォルダが本人の所有かつゴミ箱外であるかを判定する
+ * @param {GoogleAppsScript.Drive.Folder} folder - 対象フォルダ
+ * @param {string} email - 実行ユーザーのメールアドレス
+ * @returns {boolean} 利用可能であれば true
+ */
+function isOwnedActiveFolder_(folder, email) {
+    if (folder.isTrashed())
+        return false;
+    const owner = folder.getOwner();
+    if (!owner)
+        return false;
+    return owner.getEmail().toLowerCase() === email.toLowerCase();
+}
+/**
+ * 本人所有の QRコード保存先フォルダをマイドライブ直下から取得または作成する
+ * @param {string} email - 実行ユーザーのメールアドレス
+ * @returns {GoogleAppsScript.Drive.Folder} 保存先フォルダ
+ */
+function getOrCreateQrFolder_(email) {
+    const props = props_();
+    const savedId = props.getProperty(PROP_QR_FOLDER);
+    if (savedId) {
+        try {
+            const existing = DriveApp.getFolderById(savedId);
+            if (isOwnedActiveFolder_(existing, email)) {
+                return existing;
+            }
+        }
+        catch (_e) {
+            // 削除済み・アクセス不可の場合は再検索へフォールバック
+        }
+    }
+    const root = DriveApp.getRootFolder();
+    const folders = root.getFoldersByName(QR_FOLDER_NAME);
+    while (folders.hasNext()) {
+        const candidate = folders.next();
+        if (isOwnedActiveFolder_(candidate, email)) {
+            props.setProperty(PROP_QR_FOLDER, candidate.getId());
+            return candidate;
+        }
+    }
+    const created = root.createFolder(QR_FOLDER_NAME);
+    props.setProperty(PROP_QR_FOLDER, created.getId());
+    return created;
+}
 /* ==========================================================================
  * 1. Webアプリケーション初期化・エントリーポイント
  * ========================================================================== */
 /**
  * Webアプリケーションアクセス時の初期表示処理 (HTTP GET エントリーポイント)
- * - HTMLテンプレート 'index.html' を読み込んで評価し、Webページとして出力します。
- *
- * @returns {HtmlOutput} レンダリングされたHTMLページ、またはエラーメッセージ
+ * @returns {GoogleAppsScript.HTML.HtmlOutput} レンダリングされたHTMLページ
  */
 function doGet() {
-    // プロジェクト内の index.html テンプレートを読み込み
-    const template = HtmlService.createTemplateFromFile('index');
-    // テンプレートを評価してHtmlOutputを生成し、ページタイトルを設定
-    return template.evaluate()
+    return HtmlService.createHtmlOutputFromFile('index')
         .setTitle('マイポータル')
-        .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-}
-/**
- * スプレッドシートを取得する
- * @returns {Spreadsheet} スプレッドシートオブジェクト
- */
-function getSpreadSheet() {
-    // スクリプトのプロパティストアからスプレッドシートID (SSID) を取得
-    const SSID = PropertiesService.getScriptProperties().getProperty('SSID');
-    const SS = SpreadsheetApp.openById(SSID);
-    return SS;
-}
-/**
- * タイムスタンプを取得する
- * @returns {string}
- */
-function getTimeStamp() {
-    // タイムスタンプを「yyyy/MM/dd HH:mm:ss」形式で取得
-    const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm:ss');
-    return timestamp;
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 /* ==========================================================================
- * 2. ログ管理・監査機能 (__LOG__ シート) & 管理用シート初期化
- * ========================================================================== */
-/**
- * 監査ログ用のシート (__LOG__) を取得する。存在しない場合は新規作成して初期化する。
- * - カラム構成: A列：日時, B列：ユーザー, C列：操作, D列：詳細
- * @returns {Sheet} ログシートオブジェクト
- */
-function getOrCreateLogSheet() {
-    // スプレッドシートを取得
-    const SS = getSpreadSheet();
-    // '__LOG__' という名称のシートを検索
-    let sheet_log = SS.getSheetByName('__LOG__');
-    // シートが存在しない場合は新規作成し、ヘッダーと見やすい列幅を設定
-    if (!sheet_log) {
-        sheet_log = SS.insertSheet('__LOG__');
-        // 1行目にヘッダーラベルを設定(A列:日時, B列:ユーザー, C列:操作, D列:詳細)
-        sheet_log.getRange(1, 1, 1, 4).setValues([['日時', 'ユーザー', '操作', '詳細']]);
-        sheet_log.setFrozenRows(1); // スクロール時も見出しが見えるよう1行目を固定
-        sheet_log.getRange(1, 1, 1, 4).setFontWeight('bold'); // ヘッダーを太字に設定
-        sheet_log.setColumnWidth(1, 180); // 日時列幅
-        sheet_log.setColumnWidth(2, 200); // ユーザー(メールアドレス)列幅
-        sheet_log.setColumnWidth(3, 150); // 操作カテゴリ列幅
-        sheet_log.setColumnWidth(4, 400); // 詳細メッセージ列幅
-        writeLog('システム', '初期化', 'ログシート作成完了');
-    }
-    return sheet_log;
-}
-/**
- * 利用規約同意状況シート (__TERMS__) を取得する。存在しない場合は新規作成する。
- * - 全ユーザーの規約同意状態を一元管理するためのシート。
- * - カラム構成: A列：ユーザー, B列：同意ステータス, C列：同意日時, D列：最終更新日時
- * @returns {Sheet} 利用規約シートオブジェクト
- */
-function getOrCreateTermsSheet() {
-    // スプレッドシートを取得
-    const SS = getSpreadSheet();
-    // '__TERMS__' という名称のシートを検索
-    let sheet_terms = SS.getSheetByName('__TERMS__');
-    // シートが存在しない場合は新規作成し、ヘッダーと見やすい列幅を設定
-    if (!sheet_terms) {
-        sheet_terms = SS.insertSheet('__TERMS__');
-        // 1行目にヘッダーラベルを設定
-        sheet_terms.getRange(1, 1, 1, 4).setValues([['ユーザー', '同意ステータス', '同意日時', '最終更新日時']]);
-        sheet_terms.setFrozenRows(1); // スクロール時も見出しが見えるよう1行目を固定
-        sheet_terms.getRange(1, 1, 1, 4).setFontWeight('bold'); // ヘッダーを太字に設定
-        sheet_terms.setColumnWidth(1, 220); // A列:ユーザー(メールアドレス)
-        sheet_terms.setColumnWidth(2, 120); // B列:同意ステータス
-        sheet_terms.setColumnWidth(3, 180); // C列:同意日時
-        sheet_terms.setColumnWidth(4, 180); // D列:最終更新日時
-        writeLog('システム', '初期化', '利用規約同意シート作成完了');
-    }
-    return sheet_terms;
-}
-/**
- * 操作履歴を監査ログ (__LOG__ シート) に1行追加する
- * @param {string} email - 操作を行ったユーザーのメールアドレス
- * @param {string} action - 操作のカテゴリ名 (例: 'ブックマーク', 'カレンダー', '設定')
- * @param {string} detail - 操作の詳細内容
- */
-function writeLog(email, action, detail) {
-    try {
-        // ログ用のシートを取得
-        const sheet_log = getOrCreateLogSheet();
-        // タイムスタンプを取得
-        const timestamp = getTimeStamp();
-        // シートの末尾に行を追加
-        sheet_log.appendRow([timestamp, email || '', action || '', detail || '']);
-        sheet_log.autoResizeColumns(1, 4); // 列幅を自動調整
-    }
-    catch (error) {
-        // ログ記録に失敗した場合エラーとして表示
-        writeLog('システム', 'エラー', `ログ記録失敗: ${error.message}`);
-    }
-}
-/* ==========================================================================
- * 3. ユーザー情報・個別シート & 設定管理
+ * 2. ユーザー情報・設定管理
  * ========================================================================== */
 /**
  * 現在ログインしているユーザーのメールアドレスを取得する
  * @returns {string} ユーザーのメールアドレス
  */
 function getUserEmail() {
-    try {
-        // Gmailアカウントからメールアドレスを取得
-        const userEmail = Session.getActiveUser().getEmail();
-        return userEmail;
-    }
-    catch (error) {
-        // ユーザーのメールアドレスを取得できない場合はエラーとして表示
-        writeLog('システム', 'エラー', `ユーザーメールアドレス取得失敗: ${error.message}`);
-        throw new Error(`ユーザーメールアドレス取得失敗: ${error.message}`);
-    }
+    return getActiveEmail_();
 }
 /**
- * ユーザー専用のシートを取得する。存在しない場合は新規作成してヘッダー行をセットアップする。
- * - シート名: ユーザーのメールアドレス
- * - 1行目 : 設定情報 (__SETTINGS__, theme, ocean, darkMode, false, termsAgreed, false, termsAgreedAt, '')
- * - 2行目 : ブックマークヘッダー (__BOOKMARKS__, タイトル, URL, カテゴリ, アイコン, 追加日時)
- * - 3行目〜: 個別ブックマークデータ
- *
- * @param {string} email - ユーザーのメールアドレス
- * @returns {Sheet} ユーザー用シートオブジェクト
+ * ユーザーの各種設定 (テーマ, ダークモード, カテゴリ並び順) を取得する
+ * @param {unknown} [_clientEmail] - 互換用（サーバー側では無視し実行ユーザー本人を使用）
+ * @returns {Object} 設定オブジェクト
  */
-function getOrCreateUserSheet(email) {
+function getUserSettings(_clientEmail) {
     try {
-        // スプレッドシートを取得
-        const SS = getSpreadSheet();
-        // ユーザー専用のシートを検索
-        let sheet_user = SS.getSheetByName(email);
-        // シートがまだ存在しない場合は作成し、初期フォーマットをセットアップ
-        if (!sheet_user) {
-            sheet_user = SS.insertSheet(email);
-            // 1行目: 設定情報（C列:テーマ名、E列:ダークモードフラグ、G列:規約同意フラグ、I列:同意日時、K列:カテゴリ並び順）
-            sheet_user.getRange(1, 1, 1, 11).setValues([['__SETTINGS__', 'theme', 'ocean', 'darkMode', 'false', 'termsAgreed', 'false', 'termsAgreedAt', '', 'categoryOrder', '[]']]);
-            // 2行目: ブックマークテーブルの見出し行（B列:タイトル、C列:URL、D列:カテゴリ、E列:アイコン、F列:追加日時）
-            sheet_user.getRange(2, 1, 1, 6).setValues([['__BOOKMARKS__', 'タイトル', 'URL', 'カテゴリ', 'アイコン', '追加日時']]);
-        }
-        return sheet_user;
-    }
-    catch (error) {
-        // ユーザー用シート取得に失敗した場合、エラーとして表示
-        writeLog('システム', 'エラー', `ユーザー用シート取得失敗: ${error.message}`);
-        throw new Error(`ユーザー用シート取得失敗: ${error.message}`);
-    }
-}
-/**
- * ユーザーの各種設定 (テーマ, ダークモード, 利用規約同意状況, カテゴリ並び順) を取得する
- *
- * @param {string} email - ユーザーのメールアドレス
- * @returns {Object} { theme: string, darkMode: boolean, termsAgreed: boolean, termsAgreedAt: string, categoryOrder: Array<string> }
- */
-function getUserSettings(email) {
-    try {
-        // ユーザー用シートを取得
-        const sheet_user = getOrCreateUserSheet(email);
-        // 1行目 の各セルから設定値を一括取得 (A1:K1)
-        const settingsRange = sheet_user.getRange(1, 1, 1, 11).getValues()[0];
-        if (!settingsRange) {
-            // ユーザー用シートが空の場合、デフォルト設定を返す
-            return { theme: 'ocean', darkMode: false, termsAgreed: false, termsAgreedAt: '', categoryOrder: [] };
-        }
-        // カテゴリ並び順（セル K1）の配列
-        let categoryOrder = [];
-        try {
-            // 設定値が存在する場合のみJSONパース
-            if (settingsRange[10]) {
-                categoryOrder = JSON.parse(settingsRange[10]);
-            }
-        }
-        catch (e) {
-            // パースに失敗した場合は空配列とする
-            categoryOrder = [];
-        }
-        // 設定値をオブジェクトにまとめる
+        getActiveEmail_();
+        const settings = readSettings_();
         return {
-            theme: settingsRange[2] || 'ocean', // セル C1: テーマ名 (デフォルト: 'ocean')
-            darkMode: settingsRange[4] === 'true' || settingsRange[4] === true, // セル E1: ダークモードフラグ
-            termsAgreed: settingsRange[6] === 'true' || settingsRange[6] === true, // セル G1: 規約同意フラグ
-            termsAgreedAt: settingsRange[8] ? String(settingsRange[8]) : '', // セル I1: 規約同意日時
-            categoryOrder: Array.isArray(categoryOrder) ? categoryOrder : [] // セル K1: カテゴリ並び順配列
+            theme: settings.theme,
+            darkMode: settings.darkMode,
+            categoryOrder: settings.categoryOrder
         };
     }
     catch (error) {
-        // ユーザー設定取得失敗はエラーとして表示
-        writeLog('システム', 'エラー', `ユーザー設定取得失敗: ${error.message}`);
-        // エラー時は安全なデフォルト設定を返す
-        return { theme: 'ocean', darkMode: false, termsAgreed: false, termsAgreedAt: '', categoryOrder: [] };
+        console.error(error);
+        return {
+            theme: 'ocean',
+            darkMode: false,
+            categoryOrder: []
+        };
     }
 }
 /**
- * ユーザーの設定情報 (テーマ, ダークモード, 規約同意, カテゴリ並び順) を保存する
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {Object} settings - 保存する設定オブジェクト { theme, darkMode, termsAgreed, categoryOrder }
+ * ユーザーの設定情報 (テーマ, ダークモード, カテゴリ並び順) を保存する
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} settings - 保存する設定オブジェクト
  * @returns {Object} { success: boolean, error?: string }
  */
-function saveUserSettings(email, settings) {
+function saveUserSettings(_clientEmail, settings) {
     try {
-        // ユーザー用シートを取得
-        const sheet_user = getOrCreateUserSheet(email);
-        // テーマ設定の更新 (セル C1)
-        if (settings.theme !== undefined) {
-            sheet_user.getRange('C1').setValue(settings.theme);
+        getActiveEmail_();
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+            throw userError_('設定の形式が不正です');
         }
-        // ダークモード設定の更新 (セル E1)
-        if (settings.darkMode !== undefined) {
-            sheet_user.getRange('E1').setValue(settings.darkMode.toString());
-        }
-        // 利用規約同意フラグの更新 (セル F1:I1)
-        if (settings.termsAgreed !== undefined) {
-            sheet_user.getRange('F1').setValue('termsAgreed'); // セル F1: 利用規約同意フラグ
-            sheet_user.getRange('G1').setValue(settings.termsAgreed ? 'true' : 'false'); // セル G1: 利用規約同意フラグ
-            sheet_user.getRange('H1').setValue('termsAgreedAt'); // セル H1: 利用規約同意日時
-            if (settings.termsAgreed) {
-                // タイムスタンプを取得
-                const timestamp = getTimeStamp();
-                // 同意日時を保存 (セル I1)
-                sheet_user.getRange('I1').setValue(timestamp);
+        const input = settings;
+        return withUserLock_(() => {
+            const current = readSettings_();
+            if (typeof input['theme'] === 'string' && ALLOWED_THEMES.indexOf(input['theme']) !== -1) {
+                current.theme = input['theme'];
             }
-        }
-        // カテゴリ並び順の更新 (セル J1:K1)
-        if (settings.categoryOrder !== undefined) {
-            sheet_user.getRange('J1').setValue('categoryOrder');
-            sheet_user.getRange('K1').setValue(JSON.stringify(settings.categoryOrder));
-        }
-        // 変更履歴をログに記録
-        writeLog(email, '設定', 'ユーザー設定の変更をしました');
-        return { success: true };
+            if (typeof input['darkMode'] === 'boolean') {
+                current.darkMode = input['darkMode'];
+            }
+            if (Array.isArray(input['categoryOrder'])) {
+                current.categoryOrder = sanitizeCategoryOrder_(input['categoryOrder']);
+            }
+            writeSettings_(current);
+            log_('設定', 'ユーザー設定を変更しました');
+            return { success: true };
+        });
     }
     catch (error) {
-        // ユーザー設定保存失敗はエラーとして表示
-        writeLog(email, '設定', `ユーザー設定の変更に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('設定', 'ユーザー設定の変更に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * カテゴリの並び順を保存する
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {Array<string>} categoryOrder - カテゴリ名の並び順配列
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} categoryOrder - カテゴリ名の並び順配列
  * @returns {Object} { success: boolean, error?: string }
  */
-function saveCategoryOrder(email, categoryOrder) {
+function saveCategoryOrder(_clientEmail, categoryOrder) {
     try {
-        assertTermsAgreed(email);
-        const sheet = getOrCreateUserSheet(email);
-        sheet.getRange('J1').setValue('categoryOrder'); // セル J1: カテゴリ並び順のラベルを設定
-        sheet.getRange('K1').setValue(JSON.stringify(categoryOrder || [])); // セル K1: カテゴリ並び順の値を設定
-        writeLog(email, 'カテゴリ', 'カテゴリの並び順を更新しました');
-        return { success: true };
+        getActiveEmail_();
+        return withUserLock_(() => {
+            const current = readSettings_();
+            current.categoryOrder = sanitizeCategoryOrder_(categoryOrder);
+            writeSettings_(current);
+            log_('カテゴリ', 'カテゴリの並び順を更新しました');
+            return { success: true };
+        });
     }
     catch (error) {
-        // カテゴリ並び順保存失敗はエラーとして表示
-        writeLog(email, 'カテゴリ', `カテゴリの並び順の更新に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('カテゴリ', 'カテゴリの並び順の更新に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /* ==========================================================================
- * 4. 利用規約同意管理機能 (__TERMS__ シート & ガード処理)
+ * 3. ブックマーク管理機能 (CRUD & 並び替え)
  * ========================================================================== */
 /**
- * 利用規約の同意状態をスプレッドシートに保存する
- * 1. ユーザー専用シートの一行目(設定行)を更新
- * 2. __TERMS__ シートの該当ユーザー行を更新または追加
- * 3. __LOG__ シートに監査ログを記録
- *
- * @param {string} email - ユーザーのメールアドレス (空の場合は現在のアカウント)
- * @param {boolean|string} agreed - 同意フラグ (true / false)
- * @returns {Object} { success: boolean, termsAgreed: boolean, termsAgreedAt: string }
+ * ユーザーの登録済みブックマーク一覧を取得する
+ * @param {unknown} [_clientEmail] - 互換用（無視）
+ * @returns {Array<Object>} ブックマーク配列 [{ index, title, url, category, icon, addedAt }]
  */
-function saveTermsAgreement(email, agreed) {
+function getBookmarks(_clientEmail) {
     try {
-        if (!email)
-            email = getUserEmail();
-        const isAgreed = agreed === true;
-        const timestamp = getTimeStamp();
-        // 1. ユーザー専用シートの一行目を更新
-        const userSheet = getOrCreateUserSheet(email);
-        userSheet.getRange('F1').setValue('termsAgreed'); // セルF1: 利用規約同意フラグのラベル
-        userSheet.getRange('G1').setValue(isAgreed ? 'true' : 'false'); // セルG1: 利用規約同意フラグの値
-        userSheet.getRange('H1').setValue('termsAgreedAt'); // セルH1: 利用規約同意日時のラベル
-        if (isAgreed) {
-            userSheet.getRange('I1').setValue(timestamp); // セルI1: 利用規約同意日時の値
-        }
-        // 2. __TERMS__ シートの該当ユーザー行を更新または新規追加
-        const termsSheet = getOrCreateTermsSheet();
-        const data = termsSheet.getDataRange().getValues();
-        let rowIndex = -1;
-        for (let i = 1; i < data.length; i++) {
-            if (data[i][0] === email) {
-                rowIndex = i + 1; // 1-based の行番号
-                break;
-            }
-        }
-        const statusText = isAgreed ? '同意済み' : '未同意';
-        if (rowIndex > 0) {
-            // 既存行を更新
-            termsSheet.getRange(rowIndex, 2).setValue(statusText); // セルB: 同意状態
-            if (isAgreed) {
-                termsSheet.getRange(rowIndex, 3).setValue(timestamp); // セルC: 同意日時
-            }
-            termsSheet.getRange(rowIndex, 4).setValue(timestamp); // セルD: 更新日時
-        }
-        else {
-            // 新規行を追加（セルA列：メールアドレス、セルB列：同意状態、セルC列：同意日時、セルD列：更新日時）
-            termsSheet.appendRow([email, statusText, isAgreed ? timestamp : '', timestamp]);
-        }
-        // 3. __LOG__ シートに監査ログを記録
-        writeLog(email, '利用規約', isAgreed ? '初回利用規約に同意しました' : '利用規約の同意状態を更新しました');
-        return { success: true, termsAgreed: isAgreed, termsAgreedAt: isAgreed ? timestamp : '' };
+        getActiveEmail_();
+        const list = readBookmarks_();
+        return list.map((bm, idx) => ({
+            index: idx,
+            title: bm.title,
+            url: bm.url,
+            category: bm.category,
+            icon: bm.icon,
+            addedAt: bm.addedAt
+        }));
     }
     catch (error) {
-        // 利用規約同意状態保存失敗はエラーとして表示
-        writeLog(email, '利用規約', `利用規約の同意状態の更新に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
-    }
-}
-/**
- * ユーザーの利用規約同意状態を取得する
- *
- * @param {string} [email] - ユーザーのメールアドレス (省略時は現在のアカウント)
- * @returns {Object} { termsAgreed: boolean, termsAgreedAt: string }
- */
-function getTermsAgreement(email) {
-    try {
-        if (!email)
-            email = getUserEmail();
-        const settings = getUserSettings(email);
-        return {
-            termsAgreed: settings.termsAgreed || false,
-            termsAgreedAt: settings.termsAgreedAt || ''
-        };
-    }
-    catch (error) {
-        // 利用規約同意状態取得失敗はエラーとして表示
-        writeLog(email, '利用規約', `利用規約の同意状態の取得に失敗しました: ${error.message}`);
-        return { termsAgreed: false, termsAgreedAt: '' };
-    }
-}
-/**
- * 【セキュリティガード】ユーザーが利用規約に同意しているかを検証する
- * 未同意の場合はエラーをスローし、各APIへの不正・未承認アクセスを遮断します。
- *
- * @param {string} [email] - ユーザーのメールアドレス (省略時は実行中アカウント)
- * @throws {Error} 利用規約に未同意の場合にエラーをスロー
- */
-function assertTermsAgreed(email) {
-    if (!email)
-        email = getUserEmail();
-    const agreement = getTermsAgreement(email);
-    if (!agreement.termsAgreed) {
-        throw new Error('利用規約に同意していないため、この操作は許可されていません。');
-    }
-}
-/* ==========================================================================
- * 5. ブックマーク管理機能 (CRUD & 並び替え)
- * ========================================================================== */
-/**
- * ユーザーの登録済みブックマーク一覧を取得する (3行目以降)
- *
- * @param {string} email - ユーザーのメールアドレス
- * @returns {Array<Object>} ブックマークオブジェクトの配列 [{ index, title, url, category, icon, addedAt }]
- */
-function getBookmarks(email) {
-    try {
-        assertTermsAgreed(email); // 利用規約チェック
-        const userSheet = getOrCreateUserSheet(email);
-        const lastRow = userSheet.getLastRow();
-        // 2行以下（ヘッダーのみまたは空）の場合はデータなし
-        if (lastRow <= 2) {
-            return [];
-        }
-        // 3行目以降の全データを一括取得 (B列:タイトル 〜 F列:追加日時 の5列)
-        const dataRange = userSheet.getRange(3, 2, lastRow - 2, 5).getValues();
-        const bookmarks = [];
-        for (let i = 0; i < dataRange.length; i++) {
-            const row = dataRange[i];
-            // タイトルもURLもない空行はスキップ
-            if (!row[0] && !row[1])
-                continue;
-            // ブックマークオブジェクトの配列を作成
-            bookmarks.push({
-                index: i,
-                title: row[0],
-                url: row[1],
-                category: row[2],
-                icon: row[3],
-                addedAt: row[4]
-            });
-        }
-        return bookmarks;
-    }
-    catch (error) {
-        writeLog(email, 'ブックマーク', `ブックマーク一覧の取得に失敗しました: ${error.message}`);
+        log_('ブックマーク', 'ブックマーク一覧の取得に失敗しました');
         return [];
     }
 }
 /**
- * 新しいブックマークを追加する (シート末尾に行を追加)
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {string} title - タイトル
- * @param {string} url - リンク先URL
- * @param {string} category - カテゴリ名
- * @param {string} [icon] - Material Symbols アイコン名
+ * 新しいブックマークを追加する
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} title - タイトル
+ * @param {unknown} url - リンク先URL
+ * @param {unknown} category - カテゴリ名
+ * @param {unknown} icon - Material Symbols アイコン名
  * @returns {Object} { success: boolean, error?: string }
  */
-function addBookmark(email, title, url, category, icon) {
+function addBookmark(_clientEmail, title, url, category, icon) {
     try {
-        assertTermsAgreed(email); // 利用規約チェック
-        const userSheet = getOrCreateUserSheet(email);
-        // アイコン名の補正処理（指定がない場合はカテゴリ値またはデフォルトアイコン 'language'）
-        const iconName = icon || 'language';
-        const categoryName = category || '';
-        const addedAt = new Date().toISOString();
-        // シート末尾に行を追加 (A列：空欄, B列:タイトル, C列:URL, D列:カテゴリ, E列:アイコン, F列:追加日時)
-        userSheet.appendRow(['', title, url, categoryName, iconName, addedAt]);
-        // ログ記録
-        writeLog(email, 'ブックマーク', '新しいブックマーク ' + title + ' を追加しました');
-        return { success: true };
+        getActiveEmail_();
+        return withUserLock_(() => {
+            const bm = sanitizeBookmark_({
+                title: title,
+                url: url,
+                category: category,
+                icon: icon,
+                addedAt: new Date().toISOString()
+            });
+            const list = readBookmarks_();
+            list.push(bm);
+            writeBookmarks_(list);
+            log_('ブックマーク', '新しいブックマークを追加しました');
+            return { success: true };
+        });
     }
     catch (error) {
-        // 新規ブックマーク追加失敗はエラーとして表示
-        writeLog(email, 'ブックマーク', `新しいブックマークの追加に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('ブックマーク', '新しいブックマークの追加に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * 既存のブックマークを更新（編集）する
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {number} index - 更新対象のインデックス (0始まり)
- * @param {string} title - タイトル
- * @param {string} url - リンク先URL
- * @param {string} [category] - カテゴリ名
- * @param {string} [icon] - アイコン名
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} index - 更新対象のインデックス (0始まり)
+ * @param {unknown} title - タイトル
+ * @param {unknown} url - リンク先URL
+ * @param {unknown} category - カテゴリ名
+ * @param {unknown} icon - アイコン名
  * @returns {Object} { success: boolean, error?: string }
  */
-function updateBookmark(email, index, title, url, category, icon) {
+function updateBookmark(_clientEmail, index, title, url, category, icon) {
     try {
-        assertTermsAgreed(email); // 利用規約チェック
-        const sheet = getOrCreateUserSheet(email);
-        const rowToUpdate = index + 3; // 3行目からデータ開始のため +3
-        // 更新対象行が有効範囲内か検証
-        if (rowToUpdate < 3 || rowToUpdate > sheet.getLastRow()) {
-            return { success: false, error: '指定されたブックマークが見つかりません' };
-        }
-        const iconName = icon || 'language';
-        const categoryName = category || '';
-        // B列〜E列 (タイトル, URL, カテゴリ, アイコン) を上書き更新
-        sheet.getRange(rowToUpdate, 2, 1, 4).setValues([[
-                title,
-                url,
-                categoryName,
-                iconName
-            ]]);
-        // ログ記録
-        writeLog(email, 'ブックマーク', 'ブックマーク "' + title + '" を更新しました');
-        return { success: true };
+        getActiveEmail_();
+        return withUserLock_(() => {
+            const list = readBookmarks_();
+            if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= list.length) {
+                return { success: false, error: '指定されたブックマークが見つかりません' };
+            }
+            const existing = list[index];
+            const updated = sanitizeBookmark_({
+                title: title,
+                url: url,
+                category: category,
+                icon: icon,
+                addedAt: existing.addedAt
+            });
+            list[index] = updated;
+            writeBookmarks_(list);
+            log_('ブックマーク', 'ブックマークを更新しました');
+            return { success: true };
+        });
     }
     catch (error) {
-        // ブックマーク更新失敗はエラーとして表示
-        writeLog(email, 'ブックマーク', `ブックマークの更新に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('ブックマーク', 'ブックマークの更新に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * ブックマークを削除する
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {number} index - 削除対象のインデックス (0始まり)
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} index - 削除対象のインデックス (0始まり)
  * @returns {Object} { success: boolean, error?: string }
  */
-function deleteBookmark(email, index) {
+function deleteBookmark(_clientEmail, index) {
     try {
-        assertTermsAgreed(email); // 利用規約チェック
-        const userSheet = getOrCreateUserSheet(email);
-        const rowToDelete = index + 3;
-        // 対象行を削除
-        if (rowToDelete > 2 && rowToDelete <= userSheet.getLastRow()) {
-            userSheet.deleteRow(rowToDelete);
-        }
-        // ログ記録
-        writeLog(email, 'ブックマーク', 'ブックマークを削除しました');
-        return { success: true };
+        getActiveEmail_();
+        return withUserLock_(() => {
+            const list = readBookmarks_();
+            if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= list.length) {
+                return { success: false, error: '指定されたブックマークが見つかりません' };
+            }
+            list.splice(index, 1);
+            writeBookmarks_(list);
+            log_('ブックマーク', 'ブックマークを削除しました');
+            return { success: true };
+        });
     }
     catch (error) {
-        // ブックマーク削除失敗はエラーとして表示
-        writeLog(email, 'ブックマーク', `ブックマークの削除に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('ブックマーク', 'ブックマークの削除に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * 全ブックマークを並び順通りに一括上書き保存する (ドラッグ＆ドロップ並び替え用)
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {Array<Object>} bookmarks - 新しい順序に並んだブックマークオブジェクト配列
+ * - 書き込み前に全件検証を行い、1件でも不正なら既存データを変更せず拒否する
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} bookmarks - 新しい順序に並んだブックマーク配列
  * @returns {Object} { success: boolean, error?: string }
  */
-function saveAllBookmarks(email, bookmarks) {
+function saveAllBookmarks(_clientEmail, bookmarks) {
     try {
-        assertTermsAgreed(email); // 利用規約チェック
-        const userSheet = getOrCreateUserSheet(email);
-        const lastRow = userSheet.getLastRow();
-        // 3行目以降の既存ブックマークデータをすべてクリア
-        if (lastRow >= 3) {
-            userSheet.getRange(3, 1, lastRow - 2, 6).clearContent();
+        getActiveEmail_();
+        if (!Array.isArray(bookmarks)) {
+            throw userError_('ブックマークの形式が不正です');
         }
-        // データが空の場合はクリアのみで正常終了
-        if (!bookmarks || bookmarks.length === 0) {
+        if (bookmarks.length > MAX_BOOKMARKS) {
+            throw userError_(`ブックマークは最大${MAX_BOOKMARKS}件まで保存できます`);
+        }
+        // 書き込み前に全件をサニタイズ・検証
+        const sanitized = [];
+        for (let i = 0; i < bookmarks.length; i++) {
+            sanitized.push(sanitizeBookmark_(bookmarks[i]));
+        }
+        return withUserLock_(() => {
+            writeBookmarks_(sanitized);
+            log_('ブックマーク', 'ブックマークの並び順を更新しました');
             return { success: true };
-        }
-        // 新しい並び順の2次元配列データを構築
-        const rows = bookmarks.map(bm => {
-            const icon = bm.icon || 'language';
-            const addedAt = bm.addedAt || new Date().toISOString();
-            return ['', bm.title || '', bm.url || '', bm.category || '', icon, addedAt];
         });
-        // 3行目から一括書き込み
-        userSheet.getRange(3, 1, rows.length, 6).setValues(rows);
-        // ログ記録
-        writeLog(email, 'ブックマーク', 'ブックマークの並び順を更新しました');
-        return { success: true };
     }
     catch (error) {
-        // ブックマーク並び替え失敗はエラーとして表示
-        console.error(`saveAllBookmarks Error: ${error.message}`);
-        writeLog(email, 'ブックマーク', `ブックマークの並び替えに失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('ブックマーク', 'ブックマークの並び替えに失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * 互換用: インデックス配列に基づいてブックマークを並び替える
- *
- * @param {string} email - ユーザーのメールアドレス
- * @param {Array<number>} newOrder - 新しい並び順のインデックス配列
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} newOrder - 新しい並び順のインデックス配列
  * @returns {Object} { success: boolean, error?: string }
  */
-function reorderBookmarks(email, newOrder) {
+function reorderBookmarks(_clientEmail, newOrder) {
     try {
-        assertTermsAgreed(email);
-        const bookmarks = getBookmarks(email);
-        if (bookmarks.length === 0)
-            return { success: true };
-        const reordered = [];
-        for (let i = 0; i < newOrder.length; i++) {
-            const idx = newOrder[i];
-            if (bookmarks[idx]) {
-                reordered.push(bookmarks[idx]);
-            }
+        getActiveEmail_();
+        if (!Array.isArray(newOrder)) {
+            throw userError_('並び順の形式が不正です');
         }
-        bookmarks.forEach((bm, i) => {
-            if (newOrder.indexOf(i) === -1)
-                reordered.push(bm);
+        return withUserLock_(() => {
+            const bookmarks = readBookmarks_();
+            if (bookmarks.length === 0)
+                return { success: true };
+            const used = new Set();
+            const reordered = [];
+            for (let i = 0; i < newOrder.length; i++) {
+                const idx = newOrder[i];
+                if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0 && idx < bookmarks.length && !used.has(idx)) {
+                    used.add(idx);
+                    reordered.push(bookmarks[idx]);
+                }
+            }
+            for (let i = 0; i < bookmarks.length; i++) {
+                if (!used.has(i)) {
+                    reordered.push(bookmarks[i]);
+                }
+            }
+            writeBookmarks_(reordered);
+            log_('ブックマーク', 'ブックマークの並び順を更新しました');
+            return { success: true };
         });
-        return saveAllBookmarks(email, reordered);
     }
     catch (error) {
-        // ブックマーク並び替え失敗はエラーとして表示
-        writeLog(email, 'ブックマーク', `ブックマークの並び替えに失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('ブックマーク', 'ブックマークの並び替えに失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /* ==========================================================================
- * 6. Gmail 連携機能
+ * 4. Gmail 連携機能
  * ========================================================================== */
 /**
  * Gmailの受信トレイから最新メッセージ (最大50件) を取得する
- *
- * @returns {Array<Object>} メールメッセージオブジェクトの配列
- *                          [{ id, subject, from, date, snippet, isUnread, permalink }]
+ * @returns {Array<Object>} メールメッセージ配列
  */
 function getGmailMessages() {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        // 受信トレイのスレッドを先頭から最大50件取得
+        getActiveEmail_();
         const threads = GmailApp.getInboxThreads(0, 50);
         const messages = [];
         if (!threads || threads.length === 0) {
@@ -631,12 +795,9 @@ function getGmailMessages() {
         }
         for (const thread of threads) {
             const msgs = thread.getMessages();
-            // スレッド内の最後のメッセージ（最新のやり取り）を取得
             const latestMsg = msgs[msgs.length - 1];
-            // メール本文のプレーンテキストから先頭100文字をスニペットとして抽出
             let snippet = (latestMsg === null || latestMsg === void 0 ? void 0 : latestMsg.getPlainBody()) || '';
             snippet = snippet.substring(0, 100);
-            // メッセージオブジェクト配列に追加
             messages.push({
                 id: latestMsg === null || latestMsg === void 0 ? void 0 : latestMsg.getId(),
                 subject: latestMsg === null || latestMsg === void 0 ? void 0 : latestMsg.getSubject(),
@@ -647,49 +808,34 @@ function getGmailMessages() {
                 permalink: thread.getPermalink()
             });
         }
-        // メールメッセージ配列を返す
         return messages;
     }
     catch (error) {
-        // メール取得失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'メール', `メールの取得に失敗しました: ${error.message}`);
+        toClientError_(error);
+        log_('メール', 'メールの取得に失敗しました');
         return [];
     }
 }
 /* ==========================================================================
- * 7. Google カレンダー連携機能
+ * 5. Google カレンダー連携機能
  * ========================================================================== */
 /**
- * デフォルトカレンダーを取得する
- *
- * @returns {Calendar} デフォルトカレンダー
- */
-function getCalendarObject() {
-    return CalendarApp.getDefaultCalendar();
-}
-/**
  * 指定週 (7日間) のGoogleカレンダーイベントを取得する
- *
- * @param {number|string} weekOffset - 今週を基準とした週オフセット (0:今週, -1:前週, 1:次週)
- * @returns {Array<Object>} イベントオブジェクトの配列
- *                          [{ id, title, startTime, endTime, description, location, isAllDay, color }]
+ * @param {unknown} weekOffset - 今週を基準とした週オフセット (0:今週, -1:前週, 1:次週)
+ * @returns {Array<Object>} イベントオブジェクト配列
  */
 function getCalendarEvents(weekOffset) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const calendar = getCalendarObject();
+        getActiveEmail_();
+        const calendar = getCalendar_();
         if (!calendar)
             return [];
-        const offset = parseInt(weekOffset.toString(), 10) || 0;
-        // 週の開始日（今日の日付の00:00:00）を週オフセットを加味して算出
+        const num = Number(weekOffset);
+        const offset = Number.isFinite(num) ? Math.max(-520, Math.min(520, Math.trunc(num))) : 0;
         const startDate = new Date();
         startDate.setHours(0, 0, 0, 0);
         startDate.setDate(startDate.getDate() + (offset * 7));
-        // 7日後を終了日とする
         const endDate = new Date(startDate.getTime() + (7 * 24 * 60 * 60 * 1000));
-        // 期間内のカレンダーイベントを取得
         const events = calendar.getEvents(startDate, endDate);
         const result = [];
         if (!events || events.length === 0) {
@@ -697,16 +843,13 @@ function getCalendarEvents(weekOffset) {
         }
         for (const event of events) {
             const isAllDay = event.isAllDayEvent();
-            let startTimeISO = event.getStartTime().toISOString();
+            const startTimeISO = event.getStartTime().toISOString();
             let endTimeISO = event.getEndTime().toISOString();
-            // 【終日イベントの終了日補正】
-            // Google Calendar API の仕様上、終日イベントの endTime は翌日の 00:00:00 (exclusive) が返るため、
-            // 1秒減算して実質的な最終日 23:59:59 に補正します
+            // 終日イベントの endTime は翌日 00:00:00 (exclusive) のため 1 秒減算して補正
             if (isAllDay) {
                 const adjustedEnd = new Date(event.getEndTime().getTime() - 1000);
                 endTimeISO = adjustedEnd.toISOString();
             }
-            // イベントオブジェクト配列に追加
             result.push({
                 id: event.getId(),
                 title: event.getTitle(),
@@ -718,97 +861,91 @@ function getCalendarEvents(weekOffset) {
                 color: event.getColor() || ''
             });
         }
-        // イベントオブジェクト配列を返す
         return result;
     }
     catch (error) {
-        // カレンダー取得失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'カレンダー', `カレンダーの取得に失敗しました: ${error.message}`);
+        toClientError_(error);
+        log_('カレンダー', 'カレンダーの取得に失敗しました');
         return [];
     }
 }
 /**
  * Googleカレンダーに予定を新規追加する (終日/時間指定対応)
- *
- * @param {string} title - 予定のタイトル
- * @param {string} startTime - 開始日時 (ISO文字列)
- * @param {string} endTime - 終了日時 (ISO文字列)
- * @param {string} description - 予定の説明・詳細
- * @param {string|number} color - Googleカレンダーのカラー番号 (1〜11)
- * @param {boolean} isAllDay - 終日イベントかどうかのフラグ
- * @param {string} [location] - 予定の場所
+ * @param {unknown} title - 予定のタイトル
+ * @param {unknown} startTime - 開始日時 (ISO文字列)
+ * @param {unknown} endTime - 終了日時 (ISO文字列)
+ * @param {unknown} description - 予定の説明・詳細
+ * @param {unknown} color - Googleカレンダーのカラー番号 (1〜11)
+ * @param {unknown} isAllDay - 終日イベントフラグ
+ * @param {unknown} [location] - 予定の場所
  * @returns {Object} { success: boolean, id?: string, error?: string }
  */
 function addCalendarEvent(title, startTime, endTime, description, color, isAllDay, location) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const calendar = getCalendarObject();
-        const start = new Date(startTime);
-        const end = new Date(endTime);
-        // 説明・場所などのイベントオプション
-        const options = { description: description || '', location: location || '' };
+        getActiveEmail_();
+        const safeTitle = sanitizeString_(title, 500);
+        if (!safeTitle) {
+            throw userError_('タイトルを入力してください');
+        }
+        const safeDesc = sanitizeMultilineString_(description, 8000);
+        const safeLocation = sanitizeString_(location, 500);
+        const start = parseDate_(startTime);
+        const end = parseDate_(endTime);
+        if (start.getTime() > end.getTime()) {
+            throw userError_('終了日時は開始日時以降を指定してください');
+        }
+        const calendar = getCalendar_();
+        const options = { description: safeDesc, location: safeLocation };
         let event;
-        if (isAllDay) {
-            // 終日イベントの場合
+        if (isAllDay === true) {
             const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
             const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
             if (startDate.getTime() === endDate.getTime()) {
-                // 単日の終日予定
-                event = calendar.createAllDayEvent(title, startDate, options);
+                event = calendar.createAllDayEvent(safeTitle, startDate, options);
             }
             else {
-                // 複数日にまたがる終日予定（Google仕様に合わせて終了日の翌日0時を指定）
                 const nextDayOfEnd = new Date(endDate.getTime() + (24 * 60 * 60 * 1000));
-                event = calendar.createAllDayEvent(title, startDate, nextDayOfEnd, options);
+                event = calendar.createAllDayEvent(safeTitle, startDate, nextDayOfEnd, options);
             }
         }
         else {
-            // 時間指定の予定
-            event = calendar.createEvent(title, start, end, options);
+            event = calendar.createEvent(safeTitle, start, end, options);
         }
-        // イベントカラーの設定 (1〜11のカラーコード)
-        if (color) {
+        if (color !== undefined && color !== null && color !== '') {
             try {
-                const colorVal = parseInt(color, 10);
+                const colorVal = parseInt(String(color), 10);
                 if (!isNaN(colorVal) && colorVal >= 1 && colorVal <= 11) {
                     event.setColor(colorVal.toString());
                 }
             }
-            catch (error) {
-                // カラー設定に失敗した場合はログを出力する
-                writeLog(email, 'カレンダー', `カレンダー予定にカラーを設定できませんでした: ${error.message}`);
+            catch (_colorErr) {
+                log_('カレンダー', 'カレンダー予定にカラーを設定できませんでした');
             }
         }
-        // 予定追加成功はログに出力する
-        writeLog(email, 'カレンダー', 'カレンダー予定「' + title + '」を追加しました');
+        log_('カレンダー', 'カレンダー予定を追加しました');
         return { success: true, id: event.getId() };
     }
     catch (error) {
-        // カレンダー追加失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'カレンダー', `カレンダー予定「${title}」の追加に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('カレンダー', 'カレンダー予定の追加に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Googleカレンダーから予定を削除する
- *
- * @param {string} eventId - 削除対象のイベントID
+ * @param {unknown} eventId - 削除対象のイベントID
  * @returns {Object} { success: boolean, message?: string }
  */
 function deleteCalendarEvent(eventId) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const calendar = getCalendarObject();
+        getActiveEmail_();
+        if (typeof eventId !== 'string' || eventId.length < 1 || eventId.length > 1024) {
+            throw userError_('イベントIDが不正です');
+        }
+        const calendar = getCalendar_();
         const event = calendar.getEventById(eventId);
         if (event) {
-            const title = event.getTitle();
             event.deleteEvent();
-            // 予定削除成功はログに出力する
-            writeLog(email, 'カレンダー', `カレンダー予定「${title}」を削除しました`);
+            log_('カレンダー', 'カレンダー予定を削除しました');
             return { success: true };
         }
         else {
@@ -816,42 +953,48 @@ function deleteCalendarEvent(eventId) {
         }
     }
     catch (error) {
-        // カレンダー削除失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'カレンダー', `カレンダー予定の削除に失敗しました: ${error.message}`);
-        return { success: false, message: error.message };
+        log_('カレンダー', 'カレンダー予定の削除に失敗しました');
+        return { success: false, message: toClientError_(error) };
     }
 }
 /**
  * Googleカレンダーの既存予定を更新（編集）する
- *
- * @param {string} eventId - 更新対象のイベントID
- * @param {string} title - タイトル
- * @param {string} startTime - 開始日時 (ISO文字列)
- * @param {string} endTime - 終了日時 (ISO文字列)
- * @param {string} description - 説明
- * @param {string|number} color - カラー番号 (1〜11)
- * @param {boolean} isAllDay - 終日フラグ
- * @param {string} [location] - 場所
+ * @param {unknown} eventId - 更新対象のイベントID
+ * @param {unknown} title - タイトル
+ * @param {unknown} startTime - 開始日時 (ISO文字列)
+ * @param {unknown} endTime - 終了日時 (ISO文字列)
+ * @param {unknown} description - 説明
+ * @param {unknown} color - カラー番号 (1〜11)
+ * @param {unknown} isAllDay - 終日フラグ
+ * @param {unknown} [location] - 場所
  * @returns {Object} { success: boolean, error?: string, message?: string }
  */
 function updateCalendarEvent(eventId, title, startTime, endTime, description, color, isAllDay, location) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const calendar = getCalendarObject();
+        getActiveEmail_();
+        if (typeof eventId !== 'string' || eventId.length < 1 || eventId.length > 1024) {
+            throw userError_('イベントIDが不正です');
+        }
+        const safeTitle = sanitizeString_(title, 500);
+        if (!safeTitle) {
+            throw userError_('タイトルを入力してください');
+        }
+        const safeDesc = sanitizeMultilineString_(description, 8000);
+        const safeLocation = sanitizeString_(location, 500);
+        const start = parseDate_(startTime);
+        const end = parseDate_(endTime);
+        if (start.getTime() > end.getTime()) {
+            throw userError_('終了日時は開始日時以降を指定してください');
+        }
+        const calendar = getCalendar_();
         const event = calendar.getEventById(eventId);
         if (!event) {
             return { success: false, message: 'イベントが見つかりませんでした' };
         }
-        const start = new Date(startTime);
-        const end = new Date(endTime);
-        // タイトル・詳細説明・場所を更新
-        event.setTitle(title);
-        event.setDescription(description || '');
-        event.setLocation(location || '');
-        // 日時・終日の更新
-        if (isAllDay) {
+        event.setTitle(safeTitle);
+        event.setDescription(safeDesc);
+        event.setLocation(safeLocation);
+        if (isAllDay === true) {
             const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
             const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
             if (startDate.getTime() === endDate.getTime()) {
@@ -865,67 +1008,57 @@ function updateCalendarEvent(eventId, title, startTime, endTime, description, co
         else {
             event.setTime(start, end);
         }
-        // イベントカラーの更新
-        if (color) {
+        if (color !== undefined && color !== null && color !== '') {
             try {
-                const colorVal = parseInt(color, 10);
+                const colorVal = parseInt(String(color), 10);
                 if (!isNaN(colorVal) && colorVal >= 1 && colorVal <= 11) {
                     event.setColor(colorVal.toString());
                 }
             }
-            catch (error) {
-                // カラー設定に失敗した場合はログを出力する
-                writeLog(email, 'カレンダー', `カレンダー予定にカラーを設定できませんでした: ${error.message}`);
+            catch (_colorErr) {
+                log_('カレンダー', 'カレンダー予定にカラーを設定できませんでした');
             }
         }
-        // 予定更新成功はログに出力する
-        writeLog(email, 'カレンダー', `カレンダー予定「${title}」を更新しました`);
+        log_('カレンダー', 'カレンダー予定を更新しました');
         return { success: true };
     }
     catch (error) {
-        // 予定更新失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'カレンダー', `カレンダー予定「${title}」の更新に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('カレンダー', 'カレンダー予定の更新に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /* ==========================================================================
- * 8. Google Tasks 連携機能
+ * 6. Google Tasks 連携機能
  * ========================================================================== */
 /**
  * Google Tasksの全タスクリストと、各リストに属するタスクを取得する
- *
- * @returns {Array<Object>|Object} タスクリスト一覧 [{ listId, listTitle, tasks: [...] }]、またはエラーオブジェクト
+ * @returns {Array<Object>|Object} タスクリスト一覧、またはエラーオブジェクト
  */
 function getTasks() {
     var _a;
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const taskLists = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.list({ maxResults: 100 }); // デフォルト20件のため上限を拡張
+        getActiveEmail_();
+        const taskLists = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.list({ maxResults: 100 });
         if (!(taskLists === null || taskLists === void 0 ? void 0 : taskLists.items)) {
             return [];
         }
-        // デフォルトリスト（Google Tasks の「マイタスク」）は削除できないため、IDを取得して識別する
         let defaultListId = '';
         try {
             defaultListId = ((_a = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.get('@default')) === null || _a === void 0 ? void 0 : _a.id) || '';
         }
-        catch (e) {
+        catch (_e) {
             defaultListId = '';
         }
         const result = [];
-        // 各タスクリストを走査してタスク一覧を取得
         for (const list of taskLists.items) {
             const listId = list.id;
             const tasks = [];
-            // Tasks API はデフォルトで最大20件しか返さないため、ページングして全件取得する
             let pageToken = undefined;
             do {
                 const tasksResult = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.list(listId || '', {
-                    showCompleted: true, // 完了済みタスクも含める
-                    showHidden: true, // 非表示タスクも含める
-                    maxResults: 100, // 1リクエストあたりの最大取得件数
+                    showCompleted: true,
+                    showHidden: true,
+                    maxResults: 100,
                     pageToken: pageToken
                 });
                 if (tasksResult === null || tasksResult === void 0 ? void 0 : tasksResult.items) {
@@ -949,281 +1082,276 @@ function getTasks() {
                 tasks: tasks
             });
         }
-        // タスク取得成功はログに出力する
-        writeLog(email, 'タスク', 'タスクリストを取得しました');
         return result;
     }
     catch (error) {
-        // タスク取得失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスクリストの取得に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクリストの取得に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksに新しいタスクを追加する
- *
- * @param {string} taskListId - 対象のタスクリストID
- * @param {string} title - タスクのタイトル
- * @param {string} notes - メモ・詳細
- * @param {string} dueDate - 期限日時 (ISO文字列)
+ * @param {unknown} taskListId - 対象のタスクリストID
+ * @param {unknown} title - タスクのタイトル
+ * @param {unknown} notes - メモ・詳細
+ * @param {unknown} dueDate - 期限日時 (ISO文字列)
  * @returns {Object} { success: boolean, id?: string, error?: string }
  */
 function addTask(taskListId, title, notes, dueDate) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
+        const safeTitle = sanitizeString_(title, 1024);
+        if (!safeTitle) {
+            throw userError_('タスク名を入力してください');
+        }
+        const safeNotes = sanitizeMultilineString_(notes, 8192);
         const newTask = {
-            title: title,
-            notes: notes || '',
-            due: dueDate
+            title: safeTitle,
+            notes: safeNotes
         };
-        if (dueDate) {
-            newTask.due = new Date(dueDate).toISOString();
+        if (dueDate !== undefined && dueDate !== null && dueDate !== '') {
+            newTask.due = parseDate_(dueDate).toISOString();
         }
         const task = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.insert(newTask, taskListId);
-        // タスク追加成功はログに出力する
-        writeLog(email, 'タスク', `新しいタスク「${title}」を追加しました`);
+        log_('タスク', '新しいタスクを追加しました');
         return { success: true, id: task === null || task === void 0 ? void 0 : task.id };
     }
     catch (error) {
-        // タスク追加失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスクの追加に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクの追加に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksのタスクを削除する
- *
- * @param {string} taskListId - 対象のタスクリストID
- * @param {string} taskId - 削除するタスクのID
+ * @param {unknown} taskListId - 対象のタスクリストID
+ * @param {unknown} taskId - 削除するタスクのID
  * @returns {Object} { success: boolean, error?: string }
  */
 function deleteTask(taskListId, taskId) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskId, 'タスクID');
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.remove(taskListId, taskId);
-        // タスク削除成功はログに出力する
-        writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を削除しました`);
+        log_('タスク', 'タスクを削除しました');
         return { success: true };
     }
     catch (error) {
-        // タスク削除失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」の削除に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクの削除に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksのタスクを完了済みに更新する
- *
- * @param {string} taskListId - 対象のタスクリストID
- * @param {string} taskId - 完了にするタスクのID
+ * @param {unknown} taskListId - 対象のタスクリストID
+ * @param {unknown} taskId - 完了にするタスクのID
  * @returns {Object} { success: boolean, error?: string }
  */
 function completeTask(taskListId, taskId) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskId, 'タスクID');
         const task = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.get(taskListId, taskId);
         if (!task) {
             return { success: false, error: 'タスクが見つかりませんでした' };
         }
         task.status = 'completed';
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.patch(task, taskListId, taskId);
-        // タスク完了成功はログに出力する
-        writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を完了しました`);
+        log_('タスク', 'タスクを完了しました');
         return { success: true };
     }
     catch (error) {
-        // タスク完了失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', 'タスクの完了に失敗しました: ' + error.message);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクの完了に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksのタスクを更新する (リスト間移動もサポート)
- *
- * @param {string} taskListId - 現在のタスクリストID
- * @param {string} taskId - 更新対象のタスクID
- * @param {string} title - タイトル
- * @param {string} notes - メモ
- * @param {string|null} dueDate - 期限日時 (ISO文字列またはnull)
- * @param {string} [newTaskListId] - 移動先タスクリストID (省略時は同一リスト内で更新)
+ * @param {unknown} taskListId - 現在のタスクリストID
+ * @param {unknown} taskId - 更新対象のタスクID
+ * @param {unknown} title - タイトル
+ * @param {unknown} notes - メモ
+ * @param {unknown} dueDate - 期限日時 (ISO文字列またはnull)
+ * @param {unknown} [newTaskListId] - 移動先タスクリストID
  * @returns {Object} { success: boolean, id?: string, error?: string }
  */
 function updateTask(taskListId, taskId, title, notes, dueDate, newTaskListId) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const targetListId = newTaskListId || taskListId;
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskId, 'タスクID');
+        let targetListId = taskListId;
+        if (newTaskListId !== undefined && newTaskListId !== null && newTaskListId !== '') {
+            assertId_(newTaskListId, '移動先タスクリストID');
+            targetListId = newTaskListId;
+        }
         if (targetListId !== taskListId) {
-            // 【異なるタスクリストへの移動】
-            // 元のタスク情報を取得して新リストにタスクを新規作成した後、旧タスクを削除する
             const originalTask = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.get(taskListId, taskId);
+            if (!originalTask) {
+                return { success: false, error: 'タスクが見つかりませんでした' };
+            }
+            const safeTitle = title !== undefined ? sanitizeString_(title, 1024) : (originalTask.title || '');
+            const safeNotes = notes !== undefined ? sanitizeMultilineString_(notes, 8192) : (originalTask.notes || '');
             const newTask = {
-                title: title !== undefined ? title : originalTask === null || originalTask === void 0 ? void 0 : originalTask.title,
-                notes: notes !== undefined ? notes : ((originalTask === null || originalTask === void 0 ? void 0 : originalTask.notes) || ''),
-                due: dueDate !== undefined ? dueDate : originalTask === null || originalTask === void 0 ? void 0 : originalTask.due,
-                status: (originalTask === null || originalTask === void 0 ? void 0 : originalTask.status) || 'needsAction'
+                title: safeTitle,
+                notes: safeNotes,
+                status: originalTask.status || 'needsAction'
             };
-            if (dueDate) {
-                newTask.due = new Date(dueDate).toISOString();
+            if (dueDate !== undefined && dueDate !== null && dueDate !== '') {
+                newTask.due = parseDate_(dueDate).toISOString();
+            }
+            else if (dueDate === undefined && originalTask.due) {
+                newTask.due = originalTask.due;
             }
             const inserted = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.insert(newTask, targetListId);
+            if (!(inserted === null || inserted === void 0 ? void 0 : inserted.id)) {
+                return { success: false, error: 'タスクの移動に失敗しました' };
+            }
             Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.remove(taskListId, taskId);
-            writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を更新・移動しました`);
-            return { success: true, id: inserted === null || inserted === void 0 ? void 0 : inserted.id };
+            log_('タスク', 'タスクを更新・移動しました');
+            return { success: true, id: inserted.id };
         }
         else {
-            // 【同一リスト内での通常更新】
+            const safeTitle = sanitizeString_(title, 1024);
+            const safeNotes = sanitizeMultilineString_(notes, 8192);
             const taskPatch = {
-                title: title,
-                notes: notes || '',
-                due: dueDate ? new Date(dueDate).toISOString() : null
+                title: safeTitle,
+                notes: safeNotes,
+                due: (dueDate !== undefined && dueDate !== null && dueDate !== '')
+                    ? parseDate_(dueDate).toISOString()
+                    : null
             };
             const updated = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.patch(taskPatch, taskListId, taskId);
-            writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を更新しました`);
+            log_('タスク', 'タスクを更新しました');
             return { success: true, id: updated === null || updated === void 0 ? void 0 : updated.id };
         }
     }
     catch (error) {
-        // タスク更新失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', 'タスクの更新に失敗しました: ' + error.message);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクの更新に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksに新しいタスクリストを作成する
- *
- * @param {string} title - タスクリスト名
+ * @param {unknown} title - タスクリスト名
  * @returns {Object} { success: boolean, id?: string, error?: string }
  */
 function addTaskList(title) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const trimmed = (title || '').trim();
+        getActiveEmail_();
+        const trimmed = sanitizeString_(title, 100);
         if (!trimmed) {
             return { success: false, error: 'リスト名を入力してください' };
         }
         const created = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.insert({ title: trimmed });
-        // タスクリスト作成成功はログに出力する
-        writeLog(email, 'タスク', `タスクリスト「${trimmed}」を作成しました`);
+        log_('タスク', 'タスクリストを作成しました');
         return { success: true, id: created === null || created === void 0 ? void 0 : created.id };
     }
     catch (error) {
-        // タスクリスト作成失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスクリストの作成に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクリストの作成に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
  * Google Tasksのタスクリスト名を変更する
- *
- * @param {string} taskListId - 対象のタスクリストID
- * @param {string} title - 新しいタスクリスト名
+ * @param {unknown} taskListId - 対象のタスクリストID
+ * @param {unknown} title - 新しいタスクリスト名
  * @returns {Object} { success: boolean, id?: string, error?: string }
  */
 function updateTaskList(taskListId, title) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
-        const trimmed = (title || '').trim();
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
+        const trimmed = sanitizeString_(title, 100);
         if (!trimmed) {
             return { success: false, error: 'リスト名を入力してください' };
         }
         const updated = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.patch({ title: trimmed }, taskListId);
-        // タスクリスト名変更成功はログに出力する
-        writeLog(email, 'タスク', `タスクリスト「${taskListId}」の名前を「${trimmed}」に変更しました`);
+        log_('タスク', 'タスクリストの名前を変更しました');
         return { success: true, id: updated === null || updated === void 0 ? void 0 : updated.id };
     }
     catch (error) {
-        // タスクリスト名変更失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスクリストの名前変更に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクリストの名前変更に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**
- * Google Tasksのタスクリストを削除する（リスト内のタスクもすべて削除されます）
- * - デフォルトリスト（マイタスク）は Google Tasks の仕様上削除できません。
- *
- * @param {string} taskListId - 削除するタスクリストID
+ * Google Tasksのタスクリストを削除する（デフォルトリストは削除不可）
+ * @param {unknown} taskListId - 削除するタスクリストID
  * @returns {Object} { success: boolean, error?: string }
  */
 function deleteTaskList(taskListId) {
     try {
-        const email = getUserEmail();
-        assertTermsAgreed(email); // 利用規約チェック
+        getActiveEmail_();
+        assertId_(taskListId, 'タスクリストID');
         const defaultList = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.get('@default');
         if ((defaultList === null || defaultList === void 0 ? void 0 : defaultList.id) && defaultList.id === taskListId) {
             return { success: false, error: 'デフォルトのタスクリストは削除できません' };
         }
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.remove(taskListId);
-        // タスクリスト削除成功はログに出力する
-        writeLog(email, 'タスク', `タスクリスト「${taskListId}」を削除しました`);
+        log_('タスク', 'タスクリストを削除しました');
         return { success: true };
     }
     catch (error) {
-        // タスクリスト削除失敗はエラーとして表示
-        const email = getUserEmail();
-        writeLog(email, 'タスク', `タスクリスト「${taskListId}」の削除に失敗しました: ${error.message}`);
-        return { success: false, error: error.message };
+        log_('タスク', 'タスクリストの削除に失敗しました');
+        return { success: false, error: toClientError_(error) };
     }
 }
 /* ==========================================================================
- * 9. QRコード画像 Google Drive 保存機能
+ * 7. QRコード画像 Google Drive 保存機能
  * ========================================================================== */
 /**
- * クライアント側で生成されたQRコード画像を Google Drive に保存する
- * - 「マイポータル - QRコード」フォルダを自動作成または取得して格納します。
+ * クライアント側で生成されたQRコード画像を本人の Google Drive に保存する
+ * - マイドライブ直下の本人所有フォルダ「マイポータル - QRコード」に格納する
+ * - ファイル名はサーバー側で安全に生成する
  *
- * @param {string} email - ユーザーのメールアドレス
- * @param {string} base64Data - Base64エンコードされた画像データ文字列
- * @param {string} fileName - 保存するファイル名 (例: 'qr_2026-09-12T12-00-00.png')
- * @param {string} mimeType - MIMEタイプ ('image/png', 'image/jpeg', 'image/svg+xml')
+ * @param {unknown} _clientEmail - 互換用（無視）
+ * @param {unknown} base64Data - Base64エンコードされた画像データ文字列
+ * @param {unknown} _fileName - 互換用（無視。サーバー側で生成）
+ * @param {unknown} mimeType - MIMEタイプ ('image/png', 'image/jpeg', 'image/svg+xml')
  * @returns {Object} { success: boolean, url?: string, fileName?: string, error?: string }
  */
-function saveQRCodeToDrive(email, base64Data, fileName, mimeType) {
+function saveQRCodeToDrive(_clientEmail, base64Data, _fileName, mimeType) {
     try {
-        assertTermsAgreed(email); // 利用規約チェック
-        // 1. 「マイポータル - QRコード」保存先フォルダを検索または作成
-        var folderName = 'マイポータル - QRコード';
-        var folders = DriveApp.getFoldersByName(folderName);
-        var folder;
-        if (folders.hasNext()) {
-            folder = folders.next();
+        const email = getActiveEmail_();
+        if (typeof mimeType !== 'string' || !Object.prototype.hasOwnProperty.call(QR_MIME_EXT, mimeType)) {
+            throw userError_('許可されていないファイル形式です');
         }
-        else {
-            folder = DriveApp.createFolder(folderName);
+        const ext = QR_MIME_EXT[mimeType];
+        if (typeof base64Data !== 'string' ||
+            base64Data.length === 0 ||
+            base64Data.length > QR_MAX_BASE64_LEN ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(base64Data)) {
+            throw userError_('画像データが不正です');
         }
-        // 2. Base64文字列をバイナリBlobオブジェクトに復元
-        var decoded = Utilities.base64Decode(base64Data);
-        var blob = Utilities.newBlob(decoded, mimeType, fileName);
-        // 3. フォルダ内にファイルを作成
-        var file = folder.createFile(blob);
-        file.setDescription('マイポータルから生成されたQRコード');
-        var fileUrl = file.getUrl();
-        // 4. 監査ログに保存履歴を記録
-        writeLog(email, 'QRコード', `QRコードをGoogle Driveに保存しました: ${fileName}`);
-        return {
-            success: true,
-            url: fileUrl,
-            fileName: fileName
-        };
+        const decoded = Utilities.base64Decode(base64Data);
+        if (mimeType === 'image/svg+xml') {
+            const svgText = Utilities.newBlob(decoded).getDataAsString();
+            if (/<script|\son[a-z]+\s*=|javascript:/i.test(svgText)) {
+                throw userError_('不正なSVGデータです');
+            }
+        }
+        const safeFileName = 'qr_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss') + ext;
+        return withUserLock_(() => {
+            const folder = getOrCreateQrFolder_(email);
+            const blob = Utilities.newBlob(decoded, mimeType, safeFileName);
+            const file = folder.createFile(blob);
+            file.setDescription('マイポータルから生成されたQRコード');
+            log_('QRコード', 'QRコードをGoogle Driveに保存しました');
+            return {
+                success: true,
+                url: file.getUrl(),
+                fileName: safeFileName
+            };
+        });
     }
     catch (error) {
-        // QRコード保存失敗はエラーとして表示
-        writeLog(email, 'QRコード', `QRコードの保存に失敗しました: ${error.message}`);
+        log_('QRコード', 'QRコードの保存に失敗しました');
         return {
             success: false,
-            error: error.message
+            error: toClientError_(error)
         };
     }
 }

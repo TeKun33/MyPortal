@@ -1385,59 +1385,6 @@
     }
 
     /* ==========================================================================
-       10. 利用規約ゲート (初回同意確認オーバーレイ & スクロール本文)
-       ========================================================================== */
-    .terms-gate {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 9999;
-      background: rgba(10, 15, 29, 0.85);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-      opacity: 1;
-      visibility: visible;
-      transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    body.terms-already-agreed .terms-gate {
-      display: none !important;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    .terms-gate.hidden-gate {
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    .terms-gate-card {
-      background: var(--bg-secondary);
-      border: 1px solid var(--glass-border);
-      border-radius: var(--radius-2xl, 1.5rem);
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
-      animation: termsGateCardEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    @keyframes termsGateCardEnter {
-      from {
-        opacity: 0;
-        transform: scale(0.95) translateY(16px);
-      }
-      to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-      }
-    }
-
-    /* ==========================================================================
        11. 汎用動的モーダル (入力フォーム, ドロップダウン, スウォッチ)
        ========================================================================== */
     .modal-overlay {
@@ -2327,15 +2274,6 @@
 </head>
 
 <body data-theme="ocean" data-mode="light">
-  <script>
-    // 高速初期判定: 同意済みの場合は即座にフラグを付与し、画面のちらつきを防止
-    try {
-      if (localStorage.getItem('myportal_has_agreed_terms') === 'true') {
-        document.body.classList.add('terms-already-agreed');
-      }
-    } catch (e) {}
-  </script>
-
   <div class="bg-gradient fixed top-0 left-0 w-screen h-screen -z-10"></div>
 
   <!-- ==========================================================================
@@ -2348,7 +2286,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.4</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.1.5</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2387,10 +2325,6 @@
       <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1"
         onclick="showAboutModal()" title="マイポータルについて">
         <span class="material-symbols-rounded text-base">info</span> アプリについて
-      </button>
-      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1"
-        onclick="showTermsModal()" title="利用規約">
-        <span class="material-symbols-rounded text-base">description</span> 利用規約
       </button>
       <div class="theme-picker flex gap-2 p-2 rounded-full">
         <div
@@ -2732,8 +2666,6 @@
     class="max-w-[1600px] mx-auto py-6 sm:py-8 px-4 sm:px-8 flex flex-col md:flex-row justify-between items-center gap-3 sm:gap-4 text-xs opacity-70 border-t border-slate-200 dark:border-slate-800 mt-6 sm:mt-8 text-center md:text-left">
     <div class="flex flex-wrap justify-center items-center gap-2 sm:gap-4">
       <button class="hover:underline py-1 px-1" onclick="showAboutModal()">マイポータルについて</button>
-      <span>•</span>
-      <button class="hover:underline py-1 px-1" onclick="showTermsModal()">利用規約・プライバシー</button>
       <span class="sm:hidden">•</span>
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
@@ -2741,117 +2673,6 @@
       © 2026 マイポータル (v1.1.4) by TeKun33.
     </div>
   </footer>
-
-  <!-- Terms Gate (Access Control Overlay) -->
-  <!-- ==========================================================================
-       利用規約ゲート: 初回アクセス時の同意確認オーバーレイ
-       ========================================================================== -->
-  <div class="terms-gate" id="terms-gate" role="dialog" aria-modal="true" aria-labelledby="terms-gate-title">
-    <div class="terms-gate-card w-[95%] max-w-[660px] p-5 sm:p-7 flex flex-col max-h-[92vh]">
-
-      <!-- 1. 同意確認ビュー (Agreement View) -->
-      <div id="terms-gate-agreement-view" class="flex flex-col flex-1 min-h-0">
-        <div class="flex items-center gap-3.5 mb-4 pb-3 flex-shrink-0" style="border-bottom: 1px solid var(--border-color);">
-          <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style="background: linear-gradient(135deg, var(--primary), var(--primary-light, var(--primary))); color: #fff; box-shadow: 0 4px 14px rgba(var(--primary-rgb), 0.35);">
-            <span class="material-symbols-rounded text-2xl sm:text-3xl">verified_user</span>
-          </div>
-          <div>
-            <h2 class="text-base sm:text-lg font-bold tracking-tight" id="terms-gate-title" style="color: var(--text-primary);">利用規約・プライバシー方針への同意</h2>
-            <p class="text-xs mt-0.5" style="color: var(--text-secondary);">マイポータルをご利用いただくには、以下の利用規約への同意が必要です。</p>
-          </div>
-        </div>
-
-        <!-- スクロール可能な規約本文 -->
-        <div class="terms-gate-content overflow-y-auto pr-2 space-y-4 text-xs leading-relaxed rounded-xl p-3.5 flex-1" style="background: var(--hover-bg); border: 1px solid var(--border-color); color: var(--text-primary); max-height: calc(88vh - 210px);">
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">apps</span> 第1条（本アプリについて）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">「マイポータル」は、利用者の Google アカウント（Gmail、Google カレンダー、Google Tasks）および個人用ブックマークを統合管理するためのパーソナルポータル Web アプリケーションです。本アプリは Google Apps Script (GAS) 環境上で動作します。</p>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">database</span> 第2条（保存および保持するデータについて）
-            </h4>
-            <p class="text-xs mb-2 leading-relaxed" style="color: var(--text-primary);">本アプリでは、利便性とセキュリティを両立するため、以下の場所およびデータのみを安全に保持・管理します：</p>
-            <div class="p-3 rounded-xl space-y-2.5 text-xs" style="background: var(--bg-secondary); border: 1px solid var(--border-color);">
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">1. Google スプレッドシート（専用保存領域）:</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>ユーザー設定（テーマ色、ダークモード選択状態、利用規約同意フラグ・日時）</li>
-                  <li>ブックマーク一覧（タイトル、URL、表示順序）</li>
-                  <li>利用規約同意一覧（<code class="px-1.5 py-0.5 rounded font-mono text-[0.75rem]" style="background: var(--hover-bg); border: 1px solid var(--border-color); color: var(--primary);">__TERMS__</code> シート）</li>
-                  <li>操作ログ（操作日時、実行アカウント、操作内容および詳細パラメータ）を <code class="px-1.5 py-0.5 rounded font-mono text-[0.75rem]" style="background: var(--hover-bg); border: 1px solid var(--border-color); color: var(--primary);">__LOG__</code> シートに自動記録します。</li>
-                </ul>
-              </div>
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">2. ブラウザローカルストレージ (LocalStorage):</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>画面テーマおよびカラーモード設定の高速初期復元用データ</li>
-                </ul>
-              </div>
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">3. Google 連携データ (Gmail / カレンダー / Tasks):</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>Google 公式 API 経由で直接読み書きされます。外部の第三者サーバー等へ送信・蓄積されることは一切ありません。</li>
-                </ul>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">security</span> 第3条（個人情報の保護とセキュリティ）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">取得および表示されるすべてのデータ（メール、予定、タスク、ブックマーク等）は、利用者自身の Google アカウント権限領域および紐付けられたスプレッドシート内のみで保護されます。</p>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">gavel</span> 第4条（免責事項）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">本アプリは利用者の生産性向上のために提供されます。Google 側の通信障害や仕様変更により、一時的に同期・表示が制限される場合があります。</p>
-          </section>
-        </div>
-
-        <!-- チェックボックス & フッターアクション -->
-        <div class="mt-4 pt-3 flex flex-col gap-3 flex-shrink-0" style="border-top: 1px solid var(--border-color);">
-          <label class="flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm select-none" style="color: var(--text-primary);">
-            <input type="checkbox" id="terms-gate-checkbox" class="w-4 h-4 rounded cursor-pointer accent-[var(--primary)]" onchange="toggleTermsGateButton()">
-            <span class="font-medium">上記の利用規約およびプライバシー方針の内容を確認し、同意します</span>
-          </label>
-
-          <div class="flex items-center justify-end gap-3 pt-1">
-            <button type="button" class="btn btn-secondary text-xs sm:text-sm py-2 px-4" onclick="handleDeclineTermsGate()">同意しない</button>
-            <button type="button" id="terms-gate-submit-btn" class="btn btn-primary text-xs sm:text-sm py-2 px-5 opacity-50 cursor-not-allowed" disabled onclick="handleAcceptTermsGate()">
-              <span class="material-symbols-rounded text-base mr-1">check_circle</span>
-              <span>同意して利用を開始する</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. アクセス拒否ビュー (Declined View) -->
-      <div id="terms-gate-declined-view" class="flex flex-col items-center justify-center text-center p-4 sm:p-8 space-y-4 my-auto" style="display: none;">
-        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl flex items-center justify-center text-rose-500 bg-rose-500/10 border border-rose-500/20 mb-2">
-          <span class="material-symbols-rounded text-4xl sm:text-5xl">lock</span>
-        </div>
-        <h3 class="text-lg sm:text-xl font-bold" style="color: var(--text-primary);">Webアプリへのアクセスが制限されています</h3>
-        <p class="text-xs sm:text-sm max-w-md leading-relaxed" style="color: var(--text-secondary);">
-          利用規約に同意いただけない場合は、マイポータルの全機能（Gmail・カレンダー・タスク・ブックマーク等）をご利用いただくことができません。<br><br>
-          ご利用を終了する場合は、このブラウザのタブまたはウィンドウを閉じてください。
-        </p>
-        <div class="pt-4 flex flex-col sm:flex-row gap-3">
-          <button type="button" class="btn btn-secondary text-xs sm:text-sm py-2.5 px-5 flex items-center justify-center gap-1.5" onclick="handleReviewTermsGate()">
-            <span class="material-symbols-rounded text-base">arrow_back</span>
-            利用規約を再度確認する
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
 
   <!-- Reusable Modal -->
   <!-- ==========================================================================
@@ -3158,7 +2979,7 @@
        */
     const state = {
       email: '',
-      settings: { theme: 'ocean', darkMode: false, termsAgreed: false, termsAgreedAt: '' },
+      settings: { theme: 'ocean', darkMode: false },
       bookmarks: [],
       emails: [],
       events: [],
@@ -3175,7 +2996,7 @@
        */
     const mockData = {
       email: 'example@gmail.com',
-      settings: { theme: 'ocean', darkMode: false, termsAgreed: false, termsAgreedAt: '' },
+      settings: { theme: 'ocean', darkMode: false },
       bookmarks: [
         { title: 'Google', url: 'https://google.com', category: '検索・情報', icon: 'search' },
         { title: 'GitHub', url: 'https://github.com', category: '開発', icon: 'code' },
@@ -3234,12 +3055,6 @@
           setTimeout(() => {
             if (functionName === 'getUserEmail') resolve(mockData.email);
             else if (functionName === 'getUserSettings') resolve(mockData.settings);
-            else if (functionName === 'getTermsAgreement') resolve({ termsAgreed: mockData.settings.termsAgreed, termsAgreedAt: mockData.settings.termsAgreedAt });
-            else if (functionName === 'saveTermsAgreement') {
-              mockData.settings.termsAgreed = args[1] === true || args[1] === 'true';
-              mockData.settings.termsAgreedAt = new Date().toLocaleString();
-              resolve({ success: true, termsAgreed: mockData.settings.termsAgreed, termsAgreedAt: mockData.settings.termsAgreedAt });
-            }
             else if (functionName === 'saveCategoryOrder') {
               if (!mockData.settings) mockData.settings = {};
               mockData.settings.categoryOrder = args[1] || [];
@@ -3413,7 +3228,7 @@
 
     /**
      * アプリケーション全体の起動エントリーポイント
-     * - 時計起動、利用規約同意状態チェック、初期データロードを実行します。
+     * - 時計起動、設定の取得、初期データロードを実行します。
      */
     async function init() {
       setupBookmarkDragAndDrop();
@@ -3443,44 +3258,9 @@
         applySettings();
       }
 
-      // 利用規約の同意確認
-      const agreedServer = state.settings && (state.settings.termsAgreed === true || state.settings.termsAgreed === 'true');
-      const agreedLocal = localStorage.getItem('myportal_has_agreed_terms') === 'true';
-      const hasAgreed = agreedServer || agreedLocal;
+      try { localStorage.removeItem('myportal_has_agreed_terms'); } catch (e) {}
 
-      if (!hasAgreed) {
-        // ★ 未同意の場合：Webアプリへのアクセスを遮断し、個人データは取得しない ★
-        document.body.classList.remove('terms-already-agreed');
-        const gate = document.getElementById('terms-gate');
-        if (gate) {
-          gate.classList.remove('hidden-gate');
-          gate.style.display = 'flex';
-          const agreementView = document.getElementById('terms-gate-agreement-view');
-          const declinedView = document.getElementById('terms-gate-declined-view');
-          if (agreementView) agreementView.style.display = 'flex';
-          if (declinedView) declinedView.style.display = 'none';
-        }
-        return; // データロードは行わずに停止
-      }
-
-      // 同意済みの場合はゲートを解除
-      document.body.classList.add('terms-already-agreed');
-      const gate = document.getElementById('terms-gate');
-      if (gate) {
-        gate.classList.add('hidden-gate');
-        gate.style.display = 'none';
-      }
-
-      // 同意状態の同期（片方のみ true の場合）
-      if (agreedServer && !agreedLocal) {
-        localStorage.setItem('myportal_has_agreed_terms', 'true');
-      } else if (!agreedServer && agreedLocal) {
-        callServer('saveTermsAgreement', state.email, true).catch(err => {
-          console.warn('Background saveTermsAgreement failed:', err);
-        });
-      }
-
-      // 同意済みユーザーのみアプリデータをロード
+      // アプリデータをロード
       loadAppData();
     }
 
@@ -4054,7 +3834,7 @@
           ? `<div class="bookmark-category-badge">${escapeHtml(bm.category.trim())}</div>`
           : '';
         return `
-          <div class="bookmark-card" draggable="true" data-bm-index="${idx}" onclick="handleBookmarkClick(event, '${escapeHtml(bm.url)}')">
+          <div class="bookmark-card" draggable="true" data-bm-index="${idx}" data-bm-url="${escapeHtml(bm.url)}" onclick="handleBookmarkClick(event, this.dataset.bmUrl)">
             <div class="bookmark-actions flex items-center gap-1">
               <button class="bookmark-action-btn" onclick="event.stopPropagation(); showEditBookmarkModal(${idx})" title="編集">
                 <span class="material-symbols-rounded">edit</span>
@@ -4091,7 +3871,11 @@
         isJustDragged = false;
         return;
       }
-      window.open(url, '_blank');
+      if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+        showToast('安全でないURLのため開けません', 'error');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
 
     /**
@@ -5410,89 +5194,10 @@
     let currentModalSubmit = null;
 
     /* ==========================================================================
-       12. 利用規約ゲート・共通モーダル・トースト制御 (Terms Gate & Modals & Toasts)
+       12. 共通モーダル・トースト制御 (Modals & Toasts)
        ========================================================================== */
     /**
-     * 利用規約ゲートの同意チェックボックスの状態に応じて「同意して利用を開始」ボタンの有効/無効を切り替える
-     */
-    function toggleTermsGateButton() {
-      const checkbox = document.getElementById('terms-gate-checkbox');
-      const submitBtn = document.getElementById('terms-gate-submit-btn');
-      if (!submitBtn) return;
-      if (checkbox && checkbox.checked) {
-        submitBtn.disabled = false;
-        submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-      } else {
-        submitBtn.disabled = true;
-        submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
-      }
-    }
-
-    /**
-     * 利用規約に「同意しない」を選択した時の処理 (アクセス拒否ビューを表示)
-     */
-    function handleDeclineTermsGate() {
-      const agreementView = document.getElementById('terms-gate-agreement-view');
-      const declinedView = document.getElementById('terms-gate-declined-view');
-      if (agreementView) agreementView.style.display = 'none';
-      if (declinedView) declinedView.style.display = 'flex';
-    }
-
-    /**
-     * アクセス拒否ビューから再度利用規約の確認ビューに戻る処理
-     */
-    function handleReviewTermsGate() {
-      const agreementView = document.getElementById('terms-gate-agreement-view');
-      const declinedView = document.getElementById('terms-gate-declined-view');
-      if (declinedView) declinedView.style.display = 'none';
-      if (agreementView) agreementView.style.display = 'flex';
-    }
-
-    /**
-     * 利用規約に同意し、サーバーへ永続保存してメイン画面を表示する処理
-     */
-    async function handleAcceptTermsGate() {
-      const submitBtn = document.getElementById('terms-gate-submit-btn');
-      const originalHtml = submitBtn ? submitBtn.innerHTML : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="inline-block animate-spin mr-1.5">⌛</span> 同意処理中...';
-      }
-
-      try {
-        localStorage.setItem('myportal_has_agreed_terms', 'true');
-        if (state.settings) {
-          state.settings.termsAgreed = true;
-          state.settings.termsAgreedAt = new Date().toLocaleString();
-        }
-
-        // スプレッドシートへ保存
-        await callServer('saveTermsAgreement', state.email, true);
-
-        // 同意ゲートを解除
-        document.body.classList.add('terms-already-agreed');
-        const gate = document.getElementById('terms-gate');
-        if (gate) {
-          gate.classList.add('hidden-gate');
-          setTimeout(() => { gate.style.display = 'none'; }, 350);
-        }
-
-        showToast('利用規約に同意しました。マイポータルへようこそ！', 'success');
-
-        // ここで初めてアプリの全データを読み込み開始
-        loadAppData();
-      } catch (err) {
-        console.error('saveTermsAgreement error:', err);
-        showToast('同意状態の保存に失敗しました: ' + (err.message || err), 'error');
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = originalHtml;
-        }
-      }
-    }
-
-    /**
-     * 利用規約同意後に全ウィジェット (ブックマーク, Gmail, カレンダー, タスク) のデータを並行取得する
+     * 全ウィジェット (ブックマーク, Gmail, カレンダー, タスク) のデータを並行取得する
      */
     function loadAppData() {
       loadBookmarks().catch(e => console.error('loadBookmarks error:', e));
@@ -5595,7 +5300,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.4</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.5</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
@@ -5613,67 +5318,6 @@
         </p>
       `;
       showCustomInfoModal('ℹ️ マイポータルについて', content);
-    }
-
-    /**
-     * フッターリンク等から利用規約を閲覧するためのモーダルを表示する
-     */
-    function showTermsModal() {
-      const content = `
-        <div class="space-y-4" style="color: var(--text-primary);">
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">apps</span> 第1条（本アプリについて）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">「マイポータル」は、利用者の Google アカウント（Gmail、Google カレンダー、Google Tasks）および個人用ブックマークを統合管理するためのパーソナルポータル Web アプリケーションです。本アプリは Google Apps Script (GAS) 環境上で動作します。</p>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">database</span> 第2条（保存および保持するデータについて）
-            </h4>
-            <p class="text-xs mb-2 leading-relaxed" style="color: var(--text-primary);">本アプリでは、利便性とセキュリティを両立するため、以下の場所およびデータのみを安全に保持・管理します：</p>
-            <div class="p-3.5 rounded-xl space-y-2.5 text-xs" style="background: var(--hover-bg); border: 1px solid var(--border-color);">
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">1. Google スプレッドシート（専用保存領域）:</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>ユーザー設定（テーマ色、ダークモード選択状態、利用規約同意フラグ・日時）</li>
-                  <li>ブックマーク一覧（タイトル、URL、表示順序）</li>
-                  <li>利用規約同意一覧（<code class="px-1.5 py-0.5 rounded font-mono text-[0.75rem]" style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--primary);">__TERMS__</code> シート）</li>
-                  <li>操作ログ（操作日時、実行アカウント、操作内容および詳細パラメータ）を <code class="px-1.5 py-0.5 rounded font-mono text-[0.75rem]" style="background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--primary);">__LOG__</code> シートに自動記録します。</li>
-                </ul>
-              </div>
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">2. ブラウザローカルストレージ (LocalStorage):</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>画面テーマおよびカラーモード設定の高速初期復元用データ</li>
-                </ul>
-              </div>
-              <div>
-                <strong class="font-semibold" style="color: var(--primary);">3. Google 連携データ (Gmail / カレンダー / Tasks):</strong>
-                <ul class="list-disc list-inside ml-2 mt-1 space-y-1" style="color: var(--text-primary);">
-                  <li>Google 公式 API 経由で直接読み書きされます。外部の第三者サーバー等へ送信・蓄積されることは一切ありません。</li>
-                </ul>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">security</span> 第3条（個人情報の保護とセキュリティ）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">取得および表示されるすべてのデータ（メール、予定、タスク、ブックマーク等）は、利用者自身の Google アカウント権限領域および紐付けられたスプレッドシート内のみで保護されます。</p>
-          </section>
-
-          <section>
-            <h4 class="font-bold mb-1 flex items-center gap-1.5 text-sm" style="color: var(--primary);">
-              <span class="material-symbols-rounded text-base">gavel</span> 第4条（免責事項）
-            </h4>
-            <p class="text-xs leading-relaxed" style="color: var(--text-primary);">本アプリは利用者の生産性向上のために提供されます。Google 側の通信障害や仕様変更により、一時的に同期・表示が制限される場合があります。</p>
-          </section>
-        </div>
-      `;
-      showCustomInfoModal('📜 利用規約・プライバシー方針', content);
     }
 
     /**

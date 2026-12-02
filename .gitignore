@@ -1,2 +1,2 @@
-.claspignore
+.clasp.json
 node_modules/
