@@ -1,2 +1,2 @@
-.clasp*
+.claspignore
 node_modules/
