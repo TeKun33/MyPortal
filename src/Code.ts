@@ -263,7 +263,7 @@ function saveUserSettings(email: string, settings: { theme: string, darkMode: bo
   try {
     // ユーザー用シートを取得
     const sheet_user = getOrCreateUserSheet(email);
-    
+
     // テーマ設定の更新 (セル C1)
     if (settings.theme !== undefined) {
       sheet_user.getRange('C1').setValue(settings.theme);
@@ -289,7 +289,7 @@ function saveUserSettings(email: string, settings: { theme: string, darkMode: bo
       sheet_user.getRange('J1').setValue('categoryOrder');
       sheet_user.getRange('K1').setValue(JSON.stringify(settings.categoryOrder));
     }
-    
+
     // 変更履歴をログに記録
     writeLog(email, '設定', 'ユーザー設定の変更をしました');
     return { success: true };
@@ -342,7 +342,7 @@ function saveTermsAgreement(email: string, agreed: boolean) {
     if (!email) email = getUserEmail();
     const isAgreed = agreed === true;
     const timestamp = getTimeStamp();
-    
+
     // 1. ユーザー専用シートの一行目を更新
     const userSheet = getOrCreateUserSheet(email);
     userSheet.getRange('F1').setValue('termsAgreed'); // セルF1: 利用規約同意フラグのラベル
@@ -351,7 +351,7 @@ function saveTermsAgreement(email: string, agreed: boolean) {
     if (isAgreed) {
       userSheet.getRange('I1').setValue(timestamp); // セルI1: 利用規約同意日時の値
     }
-    
+
     // 2. __TERMS__ シートの該当ユーザー行を更新または新規追加
     const termsSheet = getOrCreateTermsSheet();
     const data: any = termsSheet.getDataRange().getValues();
@@ -362,7 +362,7 @@ function saveTermsAgreement(email: string, agreed: boolean) {
         break;
       }
     }
-    
+
     const statusText = isAgreed ? '同意済み' : '未同意';
     if (rowIndex > 0) {
       // 既存行を更新
@@ -375,10 +375,10 @@ function saveTermsAgreement(email: string, agreed: boolean) {
       // 新規行を追加（セルA列：メールアドレス、セルB列：同意状態、セルC列：同意日時、セルD列：更新日時）
       termsSheet.appendRow([email, statusText, isAgreed ? timestamp : '', timestamp]);
     }
-    
+
     // 3. __LOG__ シートに監査ログを記録
     writeLog(email, '利用規約', isAgreed ? '初回利用規約に同意しました' : '利用規約の同意状態を更新しました');
-    
+
     return { success: true, termsAgreed: isAgreed, termsAgreedAt: isAgreed ? timestamp : '' };
   } catch (error: any) {
     // 利用規約同意状態保存失敗はエラーとして表示
@@ -439,21 +439,21 @@ function getBookmarks(email: string) {
     assertTermsAgreed(email); // 利用規約チェック
     const userSheet = getOrCreateUserSheet(email);
     const lastRow = userSheet.getLastRow();
-    
+
     // 2行以下（ヘッダーのみまたは空）の場合はデータなし
     if (lastRow <= 2) {
       return [];
     }
-    
+
     // 3行目以降の全データを一括取得 (B列:タイトル 〜 F列:追加日時 の5列)
     const dataRange = userSheet.getRange(3, 2, lastRow - 2, 5).getValues();
     const bookmarks = [];
-    
+
     for (let i = 0; i < dataRange.length; i++) {
       const row: any = dataRange[i];
       // タイトルもURLもない空行はスキップ
       if (!row[0] && !row[1]) continue;
-      
+
       // ブックマークオブジェクトの配列を作成
       bookmarks.push({
         index: i,
@@ -464,7 +464,7 @@ function getBookmarks(email: string) {
         addedAt: row[4]
       });
     }
-    
+
     return bookmarks;
   } catch (error: any) {
     writeLog(email, 'ブックマーク', `ブックマーク一覧の取得に失敗しました: ${error.message}`);
@@ -486,17 +486,17 @@ function addBookmark(email: string, title: string, url: string, category: string
   try {
     assertTermsAgreed(email); // 利用規約チェック
     const userSheet = getOrCreateUserSheet(email);
-    
+
     // アイコン名の補正処理（指定がない場合はカテゴリ値またはデフォルトアイコン 'language'）
     const iconName = icon || 'language';
     const categoryName = category || '';
     const addedAt = new Date().toISOString();
-    
+
     // シート末尾に行を追加 (A列：空欄, B列:タイトル, C列:URL, D列:カテゴリ, E列:アイコン, F列:追加日時)
     userSheet.appendRow(['', title, url, categoryName, iconName, addedAt]);
 
     // ログ記録
-    writeLog(email, 'ブックマーク', '新しいブックマーク ' + title + ' を追加しました');
+    writeLog(email, 'ブックマーク', `新しいブックマーク「${title}」を追加しました`);
     return { success: true };
   } catch (error: any) {
     // 新規ブックマーク追加失敗はエラーとして表示
@@ -521,7 +521,7 @@ function updateBookmark(email: string, index: number, title: string, url: string
     assertTermsAgreed(email); // 利用規約チェック
     const sheet = getOrCreateUserSheet(email);
     const rowToUpdate = index + 3; // 3行目からデータ開始のため +3
-    
+
     // 更新対象行が有効範囲内か検証
     if (rowToUpdate < 3 || rowToUpdate > sheet.getLastRow()) {
       return { success: false, error: '指定されたブックマークが見つかりません' };
@@ -537,9 +537,9 @@ function updateBookmark(email: string, index: number, title: string, url: string
       categoryName,
       iconName
     ]]);
-    
+
     // ログ記録
-    writeLog(email, 'ブックマーク', 'ブックマーク "' + title + '" を更新しました');
+    writeLog(email, 'ブックマーク', `ブックマーク「${title}」を更新しました`);
     return { success: true };
   } catch (error: any) {
     // ブックマーク更新失敗はエラーとして表示
@@ -560,12 +560,12 @@ function deleteBookmark(email: string, index: number) {
     assertTermsAgreed(email); // 利用規約チェック
     const userSheet = getOrCreateUserSheet(email);
     const rowToDelete = index + 3;
-    
+
     // 対象行を削除
     if (rowToDelete > 2 && rowToDelete <= userSheet.getLastRow()) {
       userSheet.deleteRow(rowToDelete);
     }
-    
+
     // ログ記録
     writeLog(email, 'ブックマーク', 'ブックマークを削除しました');
     return { success: true };
@@ -588,33 +588,32 @@ function saveAllBookmarks(email: string, bookmarks: any[]) {
     assertTermsAgreed(email); // 利用規約チェック
     const userSheet = getOrCreateUserSheet(email);
     const lastRow = userSheet.getLastRow();
-    
+
     // 3行目以降の既存ブックマークデータをすべてクリア
     if (lastRow >= 3) {
       userSheet.getRange(3, 1, lastRow - 2, 6).clearContent();
     }
-    
+
     // データが空の場合はクリアのみで正常終了
     if (!bookmarks || bookmarks.length === 0) {
       return { success: true };
     }
-    
+
     // 新しい並び順の2次元配列データを構築
     const rows = bookmarks.map(bm => {
       const icon = bm.icon || 'language';
       const addedAt = bm.addedAt || new Date().toISOString();
       return ['', bm.title || '', bm.url || '', bm.category || '', icon, addedAt];
     });
-    
+
     // 3行目から一括書き込み
     userSheet.getRange(3, 1, rows.length, 6).setValues(rows);
-    
+
     // ログ記録
     writeLog(email, 'ブックマーク', 'ブックマークの並び順を更新しました');
     return { success: true };
   } catch (error: any) {
     // ブックマーク並び替え失敗はエラーとして表示
-    console.error(`saveAllBookmarks Error: ${error.message}`);
     writeLog(email, 'ブックマーク', `ブックマークの並び替えに失敗しました: ${error.message}`);
     return { success: false, error: error.message };
   }
@@ -632,7 +631,7 @@ function reorderBookmarks(email: string, newOrder: number[]) {
     assertTermsAgreed(email);
     const bookmarks = getBookmarks(email);
     if (bookmarks.length === 0) return { success: true };
-    
+
     const reordered = [];
     for (let i = 0; i < newOrder.length; i++) {
       const idx = newOrder[i];
@@ -643,7 +642,7 @@ function reorderBookmarks(email: string, newOrder: number[]) {
     bookmarks.forEach((bm, i) => {
       if (newOrder.indexOf(i) === -1) reordered.push(bm);
     });
-    
+
     return saveAllBookmarks(email, reordered);
   } catch (error: any) {
     // ブックマーク並び替え失敗はエラーとして表示
@@ -670,20 +669,20 @@ function getGmailMessages() {
     // 受信トレイのスレッドを先頭から最大50件取得
     const threads = GmailApp.getInboxThreads(0, 50);
     const messages = [];
-    
+
     if (!threads || threads.length === 0) {
       return [];
     }
-    
+
     for (const thread of threads) {
       const msgs = thread.getMessages();
       // スレッド内の最後のメッセージ（最新のやり取り）を取得
       const latestMsg = msgs[msgs.length - 1];
-      
+
       // メール本文のプレーンテキストから先頭100文字をスニペットとして抽出
       let snippet = latestMsg?.getPlainBody() || '';
       snippet = snippet.substring(0, 100);
-      
+
       // メッセージオブジェクト配列に追加
       messages.push({
         id: latestMsg?.getId(),
@@ -695,7 +694,7 @@ function getGmailMessages() {
         permalink: thread.getPermalink()
       });
     }
-    
+
     // メールメッセージ配列を返す
     return messages;
   } catch (error: any) {
@@ -733,29 +732,29 @@ function getCalendarEvents(weekOffset: number) {
     assertTermsAgreed(email); // 利用規約チェック
     const calendar = getCalendarObject();
     if (!calendar) return [];
-    
+
     const offset = parseInt(weekOffset.toString(), 10) || 0;
     // 週の開始日（今日の日付の00:00:00）を週オフセットを加味して算出
     const startDate = new Date();
     startDate.setHours(0, 0, 0, 0);
     startDate.setDate(startDate.getDate() + (offset * 7));
-    
+
     // 7日後を終了日とする
     const endDate = new Date(startDate.getTime() + (7 * 24 * 60 * 60 * 1000));
-    
+
     // 期間内のカレンダーイベントを取得
     const events = calendar.getEvents(startDate, endDate);
     const result = [];
-    
+
     if (!events || events.length === 0) {
       return [];
     }
-    
+
     for (const event of events) {
       const isAllDay = event.isAllDayEvent();
       let startTimeISO = event.getStartTime().toISOString();
       let endTimeISO = event.getEndTime().toISOString();
-      
+
       // 【終日イベントの終了日補正】
       // Google Calendar API の仕様上、終日イベントの endTime は翌日の 00:00:00 (exclusive) が返るため、
       // 1秒減算して実質的な最終日 23:59:59 に補正します
@@ -776,7 +775,7 @@ function getCalendarEvents(weekOffset: number) {
         color: event.getColor() || ''
       });
     }
-    
+
     // イベントオブジェクト配列を返す
     return result;
   } catch (error: any) {
@@ -809,12 +808,12 @@ function addCalendarEvent(title: string, startTime: string, endTime: string, des
     // 説明・場所などのイベントオプション
     const options = { description: description || '', location: location || '' };
     let event;
-    
+
     if (isAllDay) {
       // 終日イベントの場合
       const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
       const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-      
+
       if (startDate.getTime() === endDate.getTime()) {
         // 単日の終日予定
         event = calendar.createAllDayEvent(title, startDate, options);
@@ -842,12 +841,12 @@ function addCalendarEvent(title: string, startTime: string, endTime: string, des
     }
 
     // 予定追加成功はログに出力する
-    writeLog(email, 'カレンダー', 'カレンダー予定「' + title + '」を追加しました');
+    writeLog(email, 'カレンダー', `カレンダー予定を追加しました`);
     return { success: true, id: event.getId() };
   } catch (error: any) {
     // カレンダー追加失敗はエラーとして表示
     const email = getUserEmail();
-    writeLog(email, 'カレンダー', `カレンダー予定「${title}」の追加に失敗しました: ${error.message}`);
+    writeLog(email, 'カレンダー', `カレンダー予定の追加に失敗しました: ${error.message}`);
     return { success: false, error: error.message };
   }
 }
@@ -864,12 +863,12 @@ function deleteCalendarEvent(eventId: string) {
     assertTermsAgreed(email); // 利用規約チェック
     const calendar = getCalendarObject();
     const event = calendar.getEventById(eventId);
-    
+
     if (event) {
       const title = event.getTitle();
       event.deleteEvent();
       // 予定削除成功はログに出力する
-      writeLog(email, 'カレンダー', `カレンダー予定「${title}」を削除しました`);
+      writeLog(email, 'カレンダー', `カレンダー予定を削除しました`);
       return { success: true };
     } else {
       return { success: false, message: 'イベントが見つかりませんでした' };
@@ -904,15 +903,15 @@ function updateCalendarEvent(eventId: string, title: string, startTime: string, 
     if (!event) {
       return { success: false, message: 'イベントが見つかりませんでした' };
     }
-    
+
     const start = new Date(startTime);
     const end = new Date(endTime);
-    
+
     // タイトル・詳細説明・場所を更新
     event.setTitle(title);
     event.setDescription(description || '');
     event.setLocation(location || '');
-    
+
     // 日時・終日の更新
     if (isAllDay) {
       const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
@@ -926,7 +925,7 @@ function updateCalendarEvent(eventId: string, title: string, startTime: string, 
     } else {
       event.setTime(start, end);
     }
-    
+
     // イベントカラーの更新
     if (color) {
       try {
@@ -941,12 +940,12 @@ function updateCalendarEvent(eventId: string, title: string, startTime: string, 
     }
 
     // 予定更新成功はログに出力する
-    writeLog(email, 'カレンダー', `カレンダー予定「${title}」を更新しました`);
+    writeLog(email, 'カレンダー', `カレンダー予定を更新しました`);
     return { success: true };
   } catch (error: any) {
     // 予定更新失敗はエラーとして表示
     const email = getUserEmail();
-    writeLog(email, 'カレンダー', `カレンダー予定「${title}」の更新に失敗しました: ${error.message}`);
+    writeLog(email, 'カレンダー', `カレンダー予定の更新に失敗しました: ${error.message}`);
     return { success: false, error: error.message };
   }
 }
@@ -968,7 +967,7 @@ function getTasks() {
     if (!taskLists?.items) {
       return [];
     }
-    
+
     // デフォルトリスト（Google Tasks の「マイタスク」）は削除できないため、IDを取得して識別する
     let defaultListId = '';
     try {
@@ -978,7 +977,7 @@ function getTasks() {
     }
 
     const result = [];
-    
+
     // 各タスクリストを走査してタスク一覧を取得
     for (const list of taskLists.items) {
       const listId = list.id;
@@ -1007,7 +1006,7 @@ function getTasks() {
         }
         pageToken = tasksResult?.nextPageToken;
       } while (pageToken);
-      
+
       result.push({
         listId: listId,
         listTitle: list.title,
@@ -1044,14 +1043,14 @@ function addTask(taskListId: string, title: string, notes: string, dueDate: stri
       notes: notes || '',
       due: dueDate
     };
-    
+
     if (dueDate) {
       newTask.due = new Date(dueDate).toISOString();
     }
-    
+
     const task = Tasks?.Tasks.insert(newTask, taskListId);
     // タスク追加成功はログに出力する
-    writeLog(email, 'タスク', `新しいタスク「${title}」を追加しました`);
+    writeLog(email, 'タスク', `新しいタスクを追加しました`);
     return { success: true, id: task?.id };
   } catch (error: any) {
     // タスク追加失敗はエラーとして表示
@@ -1074,12 +1073,12 @@ function deleteTask(taskListId: string, taskId: string) {
     assertTermsAgreed(email); // 利用規約チェック
     Tasks?.Tasks.remove(taskListId, taskId);
     // タスク削除成功はログに出力する
-    writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を削除しました`);
+    writeLog(email, 'タスク', `タスクを削除しました`);
     return { success: true };
   } catch (error: any) {
     // タスク削除失敗はエラーとして表示
     const email = getUserEmail();
-    writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」の削除に失敗しました: ${error.message}`);
+    writeLog(email, 'タスク', `タスクの削除に失敗しました: ${error.message}`);
     return { success: false, error: error.message };
   }
 }
@@ -1102,7 +1101,7 @@ function completeTask(taskListId: string, taskId: string) {
     task.status = 'completed';
     Tasks?.Tasks.patch(task, taskListId, taskId);
     // タスク完了成功はログに出力する
-    writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を完了しました`);
+    writeLog(email, 'タスク', `タスクを完了しました`);
     return { success: true };
   } catch (error: any) {
     // タスク完了失敗はエラーとして表示
@@ -1145,7 +1144,7 @@ function updateTask(taskListId: string, taskId: string, title: string, notes: st
       const inserted = Tasks?.Tasks.insert(newTask, targetListId);
       Tasks?.Tasks.remove(taskListId, taskId);
 
-      writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を更新・移動しました`);
+      writeLog(email, 'タスク', `タスクを更新・移動しました`);
       return { success: true, id: inserted?.id };
     } else {
       // 【同一リスト内での通常更新】
@@ -1156,7 +1155,7 @@ function updateTask(taskListId: string, taskId: string, title: string, notes: st
       };
       const updated = Tasks?.Tasks.patch(taskPatch, taskListId, taskId);
 
-      writeLog(email, 'タスク', `タスク「${taskListId}:${taskId}」を更新しました`);
+      writeLog(email, 'タスク', `タスクを更新しました`);
       return { success: true, id: updated?.id };
     }
   } catch (error: any) {
@@ -1183,7 +1182,7 @@ function addTaskList(title: string) {
     }
     const created = Tasks?.Tasklists.insert({ title: trimmed });
     // タスクリスト作成成功はログに出力する
-    writeLog(email, 'タスク', `タスクリスト「${trimmed}」を作成しました`);
+    writeLog(email, 'タスク', `タスクリストを作成しました`);
     return { success: true, id: created?.id };
   } catch (error: any) {
     // タスクリスト作成失敗はエラーとして表示
@@ -1210,7 +1209,7 @@ function updateTaskList(taskListId: string, title: string) {
     }
     const updated = Tasks?.Tasklists.patch({ title: trimmed }, taskListId);
     // タスクリスト名変更成功はログに出力する
-    writeLog(email, 'タスク', `タスクリスト「${taskListId}」の名前を「${trimmed}」に変更しました`);
+    writeLog(email, 'タスク', `タスクリストの名前を変更しました`);
     return { success: true, id: updated?.id };
   } catch (error: any) {
     // タスクリスト名変更失敗はエラーとして表示
@@ -1237,12 +1236,12 @@ function deleteTaskList(taskListId: string) {
     }
     Tasks?.Tasklists.remove(taskListId);
     // タスクリスト削除成功はログに出力する
-    writeLog(email, 'タスク', `タスクリスト「${taskListId}」を削除しました`);
+    writeLog(email, 'タスク', `タスクリストを削除しました`);
     return { success: true };
   } catch (error: any) {
     // タスクリスト削除失敗はエラーとして表示
     const email = getUserEmail();
-    writeLog(email, 'タスク', `タスクリスト「${taskListId}」の削除に失敗しました: ${error.message}`);
+    writeLog(email, 'タスク', `タスクリストの削除に失敗しました: ${error.message}`);
     return { success: false, error: error.message };
   }
 }
