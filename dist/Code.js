@@ -74,7 +74,7 @@ function toClientError_(e) {
         return e.message;
     }
     console.error(e);
-    return '処理中にエラーが発生しました';
+    return "処理中にエラーが発生しました";
 }
 /**
  * 現在実行中の認証済みユーザーのメールアドレスを取得する
