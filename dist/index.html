@@ -433,23 +433,6 @@
       box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.35);
     }
 
-    .bookmark-icon.is-favicon {
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-    }
-
-    .bookmark-card:hover .bookmark-icon.is-favicon {
-      background: #ffffff;
-    }
-
-    .bookmark-favicon {
-      width: 20px;
-      height: 20px;
-      object-fit: contain;
-      border-radius: 4px;
-      display: block;
-    }
-
     .bookmark-title {
       font-weight: 600;
       font-size: 0.95rem;
@@ -1730,76 +1713,6 @@
       z-index: 2;
     }
 
-    .icon-mode-switch {
-      display: flex;
-      gap: 0.25rem;
-      padding: 0.25rem;
-      background: var(--hover-bg);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-    }
-
-    .icon-mode-btn {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.35rem;
-      padding: 0.4rem 0.5rem;
-      border-radius: calc(var(--radius-md) - 2px);
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      background: transparent;
-      border: none;
-      cursor: pointer;
-      transition: var(--transition);
-    }
-
-    .icon-mode-btn .material-symbols-rounded {
-      font-size: 18px;
-    }
-
-    .icon-mode-btn.active {
-      background: var(--primary);
-      color: #ffffff;
-    }
-
-    .icon-picker-favicon-panel {
-      display: none;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .icon-picker-container.favicon-mode .icon-picker-favicon-panel {
-      display: flex;
-    }
-
-    .icon-picker-container.favicon-mode .icon-picker-header,
-    .icon-picker-container.favicon-mode .icon-picker-controls-row,
-    .icon-picker-container.favicon-mode .icon-picker-grid {
-      display: none;
-    }
-
-    .icon-picker-favicon-preview {
-      width: 44px;
-      height: 44px;
-      border-radius: var(--radius-md);
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      color: var(--primary);
-    }
-
-    .icon-picker-favicon-preview img {
-      width: 28px;
-      height: 28px;
-      object-fit: contain;
-    }
-
     /* .modal-actions layout handled by Tailwind */
 
     .btn {
@@ -2133,11 +2046,6 @@
 
       .bookmark-icon .material-symbols-rounded {
         font-size: 18px;
-      }
-
-      .bookmark-favicon {
-        width: 18px;
-        height: 18px;
       }
 
       .bookmark-title {
@@ -4081,25 +3989,6 @@
       { name: 'ifl', label: 'サイコロ・運', keywords: 'サイコロ ランダム 運 ゲーム ifl' },
     ];
 
-    /** ファビコン表示モードを示す特別なアイコン値 (サーバーの icon 形式 [a-z0-9_] に適合) */
-    const FAVICON_ICON_VALUE = '__favicon__';
-
-    /**
-     * サイトURLからファビコン画像URLを生成する。不正なURLの場合は空文字
-     *
-     * @param {string} url - ブックマークURL
-     * @returns {string} ファビコン画像URLまたは空文字
-     */
-    function getFaviconUrl(url) {
-      try {
-        const u = new URL(String(url || '').trim());
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=64`;
-      } catch (e) {
-        return '';
-      }
-    }
-
     /* ==========================================================================
        2. アプリケーション状態管理 (State Management)
        ==========================================================================
@@ -4958,11 +4847,6 @@
 
       container.innerHTML = filteredBookmarks.map((bm) => {
         const iconName = bm.icon || 'language';
-        const useFavicon = bm.icon === FAVICON_ICON_VALUE;
-        const faviconUrl = useFavicon ? getFaviconUrl(bm.url) : '';
-        const iconHtml = faviconUrl
-          ? `<img class="bookmark-favicon" src="${escapeHtml(faviconUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'; this.nextElementSibling.style.display='';"><span class="material-symbols-rounded" style="display:none">language</span>`
-          : `<span class="material-symbols-rounded">${escapeHtml(useFavicon ? 'language' : iconName)}</span>`;
         const idx = bm.originalIndex;
         const categoryBadge = bm.category && bm.category.trim()
           ? `<div class="bookmark-category-badge">${escapeHtml(bm.category.trim())}</div>`
@@ -4978,8 +4862,8 @@
               </button>
             </div>
             <div class="bookmark-card-top flex items-center gap-3">
-              <div class="bookmark-icon ${faviconUrl ? 'is-favicon' : ''}">
-                ${iconHtml}
+              <div class="bookmark-icon">
+                <span class="material-symbols-rounded">${escapeHtml(iconName)}</span>
               </div>
               <div class="bookmark-title font-semibold text-sm truncate flex-1" title="${escapeHtml(bm.title)}">${escapeHtml(bm.title)}</div>
             </div>
@@ -5047,7 +4931,7 @@
           { name: 'title', label: 'タイトル', type: 'text', required: true, placeholder: '例: Google' },
           { name: 'url', label: 'URL', type: 'url', required: true, placeholder: 'https://google.com' },
           { name: 'category', label: 'カテゴリ', type: 'select', options, values, value: defaultCategory },
-          { name: 'icon', label: 'アイコン', type: 'icon-picker', value: 'language', required: true, allowFavicon: true }
+          { name: 'icon', label: 'アイコン', type: 'icon-picker', value: 'language', required: true }
         ],
         onSubmit: async (data) => {
           try {
@@ -5096,9 +4980,6 @@
           }
         });
       }
-      const urlInputEl = document.querySelector('#modal-body input[name="url"]');
-      if (urlInputEl) urlInputEl.addEventListener('input', () => updateFaviconPreview('icon'));
-      updateFaviconPreview('icon');
     }
 
     /**
@@ -5134,7 +5015,7 @@
           { name: 'title', label: 'タイトル', type: 'text', value: bm.title || '', required: true },
           { name: 'url', label: 'URL', type: 'url', value: bm.url || '', required: true },
           { name: 'category', label: 'カテゴリ', type: 'select', options, values, value: currentCat },
-          { name: 'icon', label: 'アイコン', type: 'icon-picker', value: bm.icon || 'language', required: true, allowFavicon: true }
+          { name: 'icon', label: 'アイコン', type: 'icon-picker', value: bm.icon || 'language', required: true }
         ],
         onSubmit: async (data) => {
           try {
@@ -5183,9 +5064,6 @@
           }
         });
       }
-      const urlInputEl = document.querySelector('#modal-body input[name="url"]');
-      if (urlInputEl) urlInputEl.addEventListener('input', () => updateFaviconPreview('icon'));
-      updateFaviconPreview('icon');
     }
 
 
@@ -6267,7 +6145,6 @@
       const container = document.getElementById(`icon-picker-container-${fieldName}`);
       if (container) {
         container.querySelectorAll('.icon-picker-item').forEach(item => item.classList.remove('active'));
-        container.dataset.lastIcon = iconName;
       }
       el.classList.add('active');
 
@@ -6282,71 +6159,6 @@
 
       const nameEl = document.getElementById(`icon-preview-name-${fieldName}`);
       if (nameEl) nameEl.textContent = iconName;
-    }
-
-    /**
-     * アイコンピッカーのモード（アイコン選択 / ファビコン自動取得）を切り替える
-     *
-     * @param {string} fieldName - 対象フォームフィールド名
-     * @param {'icon'|'favicon'} mode - 表示モード
-     */
-    function setIconPickerMode(fieldName, mode) {
-      const container = document.getElementById(`icon-picker-container-${fieldName}`);
-      if (!container) return;
-
-      const isFavicon = mode === 'favicon';
-      container.classList.toggle('favicon-mode', isFavicon);
-      container.querySelectorAll('.icon-mode-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.mode === (isFavicon ? 'favicon' : 'icon'));
-      });
-
-      const input = document.getElementById(`icon-input-${fieldName}`);
-      if (input) {
-        input.value = isFavicon ? FAVICON_ICON_VALUE : (container.dataset.lastIcon || 'language');
-      }
-      updateFaviconPreview(fieldName);
-    }
-
-    /**
-     * URL入力欄の値に応じてファビコンプレビューを更新する
-     *
-     * @param {string} fieldName - 対象フォームフィールド名
-     */
-    function updateFaviconPreview(fieldName) {
-      const previewBox = document.getElementById(`icon-favicon-preview-${fieldName}`);
-      const statusEl = document.getElementById(`icon-favicon-status-${fieldName}`);
-      if (!previewBox || !statusEl) return;
-
-      const urlInput = document.querySelector('#modal-body input[name="url"]');
-      const rawUrl = urlInput ? urlInput.value.trim() : '';
-      const faviconUrl = getFaviconUrl(rawUrl);
-
-      previewBox.textContent = '';
-      if (!faviconUrl) {
-        const fallback = document.createElement('span');
-        fallback.className = 'material-symbols-rounded';
-        fallback.textContent = 'language';
-        previewBox.appendChild(fallback);
-        statusEl.textContent = '有効なURL（https://...）を入力してください';
-        return;
-      }
-
-      const hostname = new URL(rawUrl).hostname;
-      statusEl.textContent = `${hostname} のファビコンを取得します`;
-
-      const img = document.createElement('img');
-      img.alt = '';
-      img.referrerPolicy = 'no-referrer';
-      img.src = faviconUrl;
-      img.addEventListener('error', () => {
-        previewBox.textContent = '';
-        const fallback = document.createElement('span');
-        fallback.className = 'material-symbols-rounded';
-        fallback.textContent = 'language';
-        previewBox.appendChild(fallback);
-        statusEl.textContent = 'ファビコンを取得できませんでした（既定アイコンで表示）';
-      });
-      previewBox.appendChild(img);
     }
 
     function handleIconPickerSearch(searchInput, fieldName) {
@@ -6562,10 +6374,7 @@
           `;
         }
         if (f.type === 'icon-picker') {
-          const allowFavicon = !!f.allowFavicon;
-          const isFavicon = allowFavicon && f.value === FAVICON_ICON_VALUE;
-          const selectedVal = isFavicon ? 'language' : (f.value || 'language');
-          const hiddenVal = isFavicon ? FAVICON_ICON_VALUE : selectedVal;
+          const selectedVal = f.value || 'language';
           const selectedIconObj = BOOKMARK_ICONS.find(ic => ic.name === selectedVal) || { name: selectedVal, label: 'カスタム' };
 
           const itemsHtml = BOOKMARK_ICONS.map(ic => `
@@ -6580,32 +6389,11 @@
             </div>
           `).join('');
 
-          const modeSwitchHtml = allowFavicon ? `
-                <div class="icon-mode-switch">
-                  <button type="button" class="icon-mode-btn ${!isFavicon ? 'active' : ''}" data-mode="icon" onclick="setIconPickerMode('${f.name}', 'icon')">
-                    <span class="material-symbols-rounded">interests</span>アイコン
-                  </button>
-                  <button type="button" class="icon-mode-btn ${isFavicon ? 'active' : ''}" data-mode="favicon" onclick="setIconPickerMode('${f.name}', 'favicon')">
-                    <span class="material-symbols-rounded">public</span>ファビコン
-                  </button>
-                </div>
-                <div class="icon-picker-favicon-panel" id="icon-favicon-panel-${f.name}">
-                  <div class="icon-picker-favicon-preview" id="icon-favicon-preview-${f.name}">
-                    <span class="material-symbols-rounded">language</span>
-                  </div>
-                  <div class="icon-picker-preview-info">
-                    <span class="icon-picker-preview-label">サイトのファビコン</span>
-                    <span class="icon-picker-preview-name" id="icon-favicon-status-${f.name}">URLからファビコンを自動取得します</span>
-                  </div>
-                </div>
-          ` : '';
-
           return `
             <div class="form-group">
               <label>${f.label} ${reqBadge}</label>
-              <input type="hidden" name="${f.name}" id="icon-input-${f.name}" value="${hiddenVal}">
-              <div class="icon-picker-container${isFavicon ? ' favicon-mode' : ''}" id="icon-picker-container-${f.name}" data-last-icon="${escapeHtml(selectedVal)}">
-                ${modeSwitchHtml}
+              <input type="hidden" name="${f.name}" id="icon-input-${f.name}" value="${selectedVal}">
+              <div class="icon-picker-container" id="icon-picker-container-${f.name}">
                 <div class="icon-picker-header">
                   <div class="icon-picker-preview-box" id="icon-preview-box-${f.name}">
                     <span class="material-symbols-rounded" id="icon-preview-glyph-${f.name}">${selectedIconObj.name}</span>
