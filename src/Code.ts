@@ -94,7 +94,7 @@ function toClientError_(e: unknown): string {
     return e.message;
   }
   console.error(e);
-  return "処理中にエラーが発生しました";
+  return '処理中にエラーが発生しました';
 }
 
 /**
