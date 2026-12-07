@@ -2286,7 +2286,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.5</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.1.6</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2307,6 +2307,10 @@
             class="theme-circle theme-rose w-4 h-4 rounded-full cursor-pointer border-2 border-transparent transition-transform duration-200"
             data-color="rose" onclick="setTheme('rose')"></div>
         </div>
+        <button class="theme-toggle hidden sm:flex items-center justify-center w-8 h-8 rounded-full"
+          onclick="showShortcutsModal()" title="キーボードショートカット一覧">
+          <span class="material-symbols-rounded text-lg">keyboard</span>
+        </button>
         <button class="theme-toggle flex items-center justify-center w-8 h-8 rounded-full" onclick="toggleDarkMode()"
           title="テーマ切り替え">
           <span class="material-symbols-rounded text-lg" id="mode-icon-mobile">light_mode</span>
@@ -2325,6 +2329,10 @@
       <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1"
         onclick="showAboutModal()" title="マイポータルについて">
         <span class="material-symbols-rounded text-base">info</span> アプリについて
+      </button>
+      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1 whitespace-nowrap"
+        onclick="showShortcutsModal()" title="キーボードショートカット一覧">
+        <span class="material-symbols-rounded text-base">keyboard</span> ショートカット
       </button>
       <div class="theme-picker flex gap-2 p-2 rounded-full">
         <div
@@ -2399,22 +2407,22 @@
         <div class="tab-bar flex relative p-1" id="tab-bar">
           <button
             class="tab active flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
-            data-tab="gmail" onclick="switchTab('gmail')">
+            data-tab="gmail" onclick="switchTab('gmail')" title="Gmail (ショートカット: M)">
             <span class="material-symbols-rounded text-base sm:text-xl">mail</span> Gmail
           </button>
           <button
             class="tab flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
-            data-tab="calendar" onclick="switchTab('calendar')">
+            data-tab="calendar" onclick="switchTab('calendar')" title="カレンダー (ショートカット: C)">
             <span class="material-symbols-rounded text-base sm:text-xl">calendar_month</span> カレンダー
           </button>
           <button
             class="tab flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
-            data-tab="tasks" onclick="switchTab('tasks')">
+            data-tab="tasks" onclick="switchTab('tasks')" title="タスク (ショートカット: T)">
             <span class="material-symbols-rounded text-base sm:text-xl">task_alt</span> タスク
           </button>
           <button
             class="tab flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
-            data-tab="qrcode" onclick="switchTab('qrcode')">
+            data-tab="qrcode" onclick="switchTab('qrcode')" title="QRコード (ショートカット: Q)">
             <span class="material-symbols-rounded text-base sm:text-xl">qr_code_2</span> QRコード
           </button>
           <div class="tab-indicator" id="tab-indicator"></div>
@@ -2666,6 +2674,7 @@
     class="max-w-[1600px] mx-auto py-6 sm:py-8 px-4 sm:px-8 flex flex-col md:flex-row justify-between items-center gap-3 sm:gap-4 text-xs opacity-70 border-t border-slate-200 dark:border-slate-800 mt-6 sm:mt-8 text-center md:text-left">
     <div class="flex flex-wrap justify-center items-center gap-2 sm:gap-4">
       <button class="hover:underline py-1 px-1" onclick="showAboutModal()">マイポータルについて</button>
+      <button class="hover:underline py-1 px-1" onclick="showShortcutsModal()">ショートカット一覧</button>
       <span class="sm:hidden">•</span>
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
@@ -4251,6 +4260,7 @@
     async function init() {
       setupBookmarkDragAndDrop();
       setupCategoryDragAndDrop();
+      setupTabShortcuts();
 
       // 初期タブをGmailに強制切り替え
       switchTab('gmail');
@@ -6265,7 +6275,7 @@
           items: [
             'よく使うサイトを登録・編集・削除',
             'カテゴリ分けとタブによる絞り込み表示',
-            '140種以上のアイコンから選んで設定',
+            '1200種以上のアイコンから選んで設定',
             'ドラッグ＆ドロップで並び替え'
           ]
         },
@@ -6318,7 +6328,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.5</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.6</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
@@ -6336,6 +6346,43 @@
         </p>
       `;
       showCustomInfoModal('ℹ️ マイポータルについて', content);
+    }
+
+    /**
+     * 利用可能なキーボードショートカット一覧モーダルを表示する
+     */
+    function showShortcutsModal() {
+      const shortcuts = [
+        { key: 'M', icon: 'mail', label: 'Gmail タブに切り替え' },
+        { key: 'C', icon: 'calendar_month', label: 'カレンダータブに切り替え' },
+        { key: 'T', icon: 'task_alt', label: 'タスクタブに切り替え' },
+        { key: 'Q', icon: 'qr_code_2', label: 'QRコードタブに切り替え' }
+      ];
+
+      const rowsHtml = shortcuts.map(s => `
+        <div class="flex items-center justify-between gap-3 py-2 px-3 rounded-lg"
+          style="background: var(--bg-primary); border: 1px solid var(--border-color);">
+          <div class="flex items-center gap-2 text-xs sm:text-sm" style="color: var(--text-primary);">
+            <span class="material-symbols-rounded text-base" style="color: var(--primary);">${s.icon}</span>
+            <span>${s.label}</span>
+          </div>
+          <kbd class="font-mono text-xs font-semibold px-2.5 py-1 rounded-md shadow-xs"
+            style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color);">${s.key}</kbd>
+        </div>`).join('');
+
+      const content = `
+        <div>
+          <p class="font-semibold text-xs mb-2.5" style="color: var(--primary);">ダッシュボードタブの切り替え</p>
+          <div class="space-y-2">
+            ${rowsHtml}
+          </div>
+        </div>
+        <p class="text-xs opacity-75 leading-relaxed pt-2" style="color: var(--text-secondary); border-top: 1px solid var(--border-color);">
+          ※ 入力欄にフォーカス中、日本語変換中（IME）、モーダル表示中、および修飾キー（Ctrl / Cmd / Alt / Shift）併用時は誤操作防止のため無効になります。
+        </p>
+      `;
+
+      showCustomInfoModal('⌨️ キーボードショートカット', content);
     }
 
     /**
@@ -6583,6 +6630,14 @@
     /* ==========================================================================
        13. タブ切り替え制御 (Tab System Switching & Indicator Animation)
        ========================================================================== */
+    const DASHBOARD_TABS = ['gmail', 'calendar', 'tasks', 'qrcode'];
+    const TAB_SHORTCUTS = {
+      m: 'gmail',
+      c: 'calendar',
+      t: 'tasks',
+      q: 'qrcode'
+    };
+
     /**
      * ダッシュボードのタブ (Gmail / カレンダー / タスク / QRコード) を切り替える
      *
@@ -6602,7 +6657,7 @@
       document.getElementById(`panel-${tabName}`).classList.add('active');
 
       // Switch action buttons
-      ['gmail', 'calendar', 'tasks', 'qrcode'].forEach(name => {
+      DASHBOARD_TABS.forEach(name => {
         const action = document.getElementById(`tab-action-${name}`);
         if (action) action.style.display = name === tabName ? '' : 'none';
       });
@@ -6621,6 +6676,35 @@
       const tabRect = activeTab.getBoundingClientRect();
       indicator.style.width = tabRect.width + 'px';
       indicator.style.left = (tabRect.left - barRect.left) + 'px';
+    }
+
+    /**
+     * ダッシュボードタブのキーボードショートカットを登録する
+     * - m: Gmail / c: カレンダー / t: タスク / q: QRコード
+     */
+    function setupTabShortcuts() {
+      document.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229 || e.repeat) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+        ) {
+          return;
+        }
+
+        const modal = document.getElementById('modal');
+        if (modal && modal.classList.contains('active')) return;
+
+        const tabName = TAB_SHORTCUTS[e.key.toLowerCase()];
+        if (!tabName) return;
+
+        e.preventDefault();
+        switchTab(tabName);
+      });
     }
 
     // Initialize tab indicator after DOM ready
