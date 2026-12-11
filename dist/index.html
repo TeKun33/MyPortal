@@ -1742,6 +1742,93 @@
       box-shadow: 0 4px 10px rgba(var(--primary-rgb), 0.3);
     }
 
+    .btn-danger {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    .btn-danger:hover {
+      background: #dc2626;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35);
+    }
+
+    .confirm-modal-card {
+      max-width: 430px;
+    }
+
+    .confirm-icon-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      color: #ef4444;
+    }
+
+    [data-mode="dark"] .confirm-icon-badge {
+      color: #f87171;
+    }
+
+    .confirm-target-box {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 0.75rem 0.9rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+    }
+
+    .confirm-target-icon {
+      color: var(--text-secondary);
+      font-size: 20px;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+
+    .confirm-target-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .confirm-target-meta {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 0.2rem;
+      word-break: break-all;
+    }
+
+    .confirm-warning-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: var(--radius-md);
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      color: #dc2626;
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    [data-mode="dark"] .confirm-warning-box {
+      color: #f87171;
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(248, 113, 113, 0.3);
+    }
+
+    .confirm-note {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      opacity: 0.85;
+    }
+
     /* ==========================================================================
        12. トースト通知 (成功/エラー/情報通知ポップアップ & プログレスバー)
        ========================================================================== */
@@ -2286,7 +2373,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.6</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.1.7</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2703,6 +2790,60 @@
       <div class="modal-actions flex justify-end gap-3 sm:gap-4 mt-6 sm:mt-8 flex-shrink-0">
         <button class="btn btn-secondary text-xs sm:text-sm py-2 px-4" onclick="hideModal()">キャンセル</button>
         <button class="btn btn-primary text-xs sm:text-sm py-2 px-4" id="modal-submit">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete / Action Confirmation Modal -->
+  <!-- ==========================================================================
+       削除確認モーダルダイアログ (カレンダー/タスク/ブックマーク/カテゴリ等の削除確認)
+       ========================================================================== -->
+  <div class="modal-overlay fixed inset-0 w-screen h-screen flex items-center justify-center z-[1100] p-3 sm:p-4"
+    id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title"
+    aria-describedby="confirm-modal-message">
+    <div class="modal-card confirm-modal-card w-[95%] max-w-[430px] p-5 sm:p-6 flex flex-col">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="confirm-icon-badge">
+            <span class="material-symbols-rounded text-2xl" id="confirm-modal-header-icon">delete</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-semibold leading-snug" id="confirm-modal-title">削除の確認</h3>
+        </div>
+        <button type="button" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+          onclick="closeConfirmModal(false)" aria-label="閉じる">
+          <span class="material-symbols-rounded text-lg">close</span>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <p class="text-sm leading-relaxed" style="color: var(--text-primary);" id="confirm-modal-message">
+          この項目を削除しますか？
+        </p>
+
+        <div class="confirm-target-box hidden" id="confirm-modal-target">
+          <span class="material-symbols-rounded confirm-target-icon" id="confirm-modal-target-icon">info</span>
+          <div class="min-w-0 flex-1">
+            <div class="confirm-target-title" id="confirm-modal-target-title"></div>
+            <div class="confirm-target-meta hidden" id="confirm-modal-target-meta"></div>
+          </div>
+        </div>
+
+        <div class="confirm-warning-box hidden" id="confirm-modal-warning">
+          <span class="material-symbols-rounded text-base shrink-0 mt-0.5">warning</span>
+          <span id="confirm-modal-warning-text"></span>
+        </div>
+
+        <p class="confirm-note" id="confirm-modal-note">この操作は取り消せません。</p>
+      </div>
+
+      <div class="modal-actions flex justify-end gap-2.5 sm:gap-3 mt-6 flex-shrink-0">
+        <button type="button" class="btn btn-secondary text-xs sm:text-sm py-2 px-4 cursor-pointer"
+          id="confirm-modal-cancel" onclick="closeConfirmModal(false)">キャンセル</button>
+        <button type="button" class="btn btn-danger text-xs sm:text-sm py-2 px-4 inline-flex items-center gap-1.5 cursor-pointer"
+          id="confirm-modal-ok" onclick="closeConfirmModal(true)">
+          <span class="material-symbols-rounded text-base">delete</span>
+          <span id="confirm-modal-ok-text">削除する</span>
+        </button>
       </div>
     </div>
   </div>
@@ -4261,6 +4402,7 @@
       setupBookmarkDragAndDrop();
       setupCategoryDragAndDrop();
       setupTabShortcuts();
+      setupConfirmModal();
 
       // 初期タブをGmailに強制切り替え
       switchTab('gmail');
@@ -4811,6 +4953,16 @@
      * @param {string} catKey - カテゴリ名
      */
     async function deleteEmptyCategory(catKey) {
+      const confirmed = await showConfirmModal({
+        title: 'カテゴリを削除',
+        message: 'このカテゴリを削除しますか？',
+        itemTitle: catKey,
+        itemMeta: '登録ブックマーク: 0件',
+        itemIcon: 'label',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
+
       const tabs = getOrderedBookmarkTabs();
       const newOrder = tabs.map(t => t.key).filter(k => k !== catKey);
       await saveCategoryOrder(newOrder);
@@ -5083,7 +5235,22 @@
      * @param {number} index - 削除対象ブックマークのインデックス
      */
     async function deleteBookmark(index) {
-      if (!confirm('削除しますか？')) return;
+      const bm = state.bookmarks && state.bookmarks[index];
+      const itemMeta = [
+        bm && bm.category ? bm.category.trim() : '',
+        bm && bm.url ? bm.url : ''
+      ].filter(Boolean).join(' ・ ');
+
+      const confirmed = await showConfirmModal({
+        title: 'ブックマークを削除',
+        message: 'このブックマークを削除しますか？',
+        itemTitle: bm ? bm.title : '',
+        itemMeta,
+        itemIcon: (bm && bm.icon) || 'bookmark',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
+
       try {
         state.bookmarks.splice(index, 1);
         renderBookmarks();
@@ -5702,7 +5869,45 @@
      * @param {string} eventId - 削除対象イベントID
      */
     async function deleteEvent(eventId) {
-      if (!confirm('削除しますか？')) return;
+      const ev = (state.events || []).find(e => e.id === eventId);
+      let itemMeta = '';
+      if (ev) {
+        const start = new Date(ev.startTime);
+        const end = new Date(ev.endTime);
+        const fmtDate = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+        const fmtTime = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+        if (!isNaN(start.getTime())) {
+          const sDate = fmtDate(start);
+          const hasValidEnd = !isNaN(end.getTime());
+          const eDate = hasValidEnd ? fmtDate(end) : sDate;
+          if (ev.isAllDay) {
+            itemMeta = (hasValidEnd && start.toDateString() !== end.toDateString())
+              ? `${sDate} 〜 ${eDate}（終日）`
+              : `${sDate}（終日）`;
+          } else if (hasValidEnd) {
+            itemMeta = start.toDateString() === end.toDateString()
+              ? `${sDate} ${fmtTime(start)} 〜 ${fmtTime(end)}`
+              : `${sDate} ${fmtTime(start)} 〜 ${eDate} ${fmtTime(end)}`;
+          } else {
+            itemMeta = `${sDate} ${fmtTime(start)}`;
+          }
+        }
+        if (ev.location) {
+          itemMeta = itemMeta ? `${itemMeta} ・ ${ev.location}` : ev.location;
+        }
+      }
+
+      const confirmed = await showConfirmModal({
+        title: '予定を削除',
+        message: 'この予定を Google カレンダーから削除しますか？',
+        itemTitle: ev ? ev.title : '',
+        itemMeta,
+        itemIcon: 'event',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
+
       try {
         await callServer('deleteCalendarEvent', eventId);
         showToast('削除しました', 'success');
@@ -5901,9 +6106,28 @@
      * @param {string} taskId - 削除対象タスクID
      */
     async function deleteTask(listId, taskId) {
-      if (!confirm('タスクを削除しますか？')) return;
+      const list = state.taskLists.find(l => l.listId === listId);
+      const task = list && list.tasks ? list.tasks.find(t => t.id === taskId) : null;
+      const metaParts = [];
+      if (list && list.listTitle) metaParts.push(`リスト: ${list.listTitle}`);
+      if (task && task.due) {
+        const due = new Date(task.due);
+        if (!isNaN(due.getTime())) {
+          metaParts.push(`期限: ${due.getMonth() + 1}/${due.getDate()}`);
+        }
+      }
+
+      const confirmed = await showConfirmModal({
+        title: 'タスクを削除',
+        message: 'このタスクを Google Tasks から削除しますか？',
+        itemTitle: task ? task.title : '',
+        itemMeta: metaParts.join(' ・ '),
+        itemIcon: 'task_alt',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
+
       try {
-        const list = state.taskLists.find(l => l.listId === listId);
         if (list) list.tasks = list.tasks.filter(t => t.id !== taskId);
         renderTasks();
         await callServer('deleteTask', listId, taskId);
@@ -6086,10 +6310,16 @@
       }
 
       const count = (list.tasks || []).length;
-      const msg = count > 0
-        ? `タスクリスト「${list.listTitle}」を削除しますか？\nリスト内の ${count} 件のタスクもすべて削除されます。`
-        : `タスクリスト「${list.listTitle}」を削除しますか？`;
-      if (!confirm(msg)) return;
+      const confirmed = await showConfirmModal({
+        title: 'タスクリストを削除',
+        message: 'このタスクリストを削除しますか？',
+        itemTitle: list.listTitle,
+        itemMeta: `登録タスク: ${count}件`,
+        itemIcon: 'list_alt',
+        warning: count > 0 ? `リスト内の ${count} 件のタスクもすべて削除されます。` : '',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
 
       try {
         const res = await callServer('deleteTaskList', listId);
@@ -6328,7 +6558,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.6</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.7</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
@@ -6594,6 +6824,156 @@
       }
     }
 
+    let confirmModalResolver = null;
+    let confirmModalPrevFocus = null;
+    let confirmModalSetupDone = false;
+
+    /**
+     * 削除確認モーダルの背景クリック・Escキー閉じる動作を初期化する
+     */
+    function setupConfirmModal() {
+      if (confirmModalSetupDone) return;
+      const overlay = document.getElementById('confirm-modal');
+      if (!overlay) return;
+      confirmModalSetupDone = true;
+
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) {
+          closeConfirmModal(false);
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!overlay.classList.contains('active')) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeConfirmModal(false);
+        }
+      });
+    }
+
+    /**
+     * 削除確認用の専用モーダルを表示し、ユーザーの選択結果を Promise で返す
+     *
+     * @param {Object} [options={}] - 表示設定
+     * @param {string} [options.title='削除の確認'] - モーダルタイトル
+     * @param {string} [options.headerIcon='delete'] - ヘッダーアイコン名
+     * @param {string} [options.message='この項目を削除しますか？'] - 確認メッセージ
+     * @param {string} [options.itemTitle=''] - 削除対象の名前/タイトル
+     * @param {string} [options.itemMeta=''] - 削除対象の補足情報（日時、URL、件数など）
+     * @param {string} [options.itemIcon='description'] - 対象カードのアイコン名
+     * @param {string} [options.warning=''] - 追加の警告メッセージ
+     * @param {string} [options.note='この操作は取り消せません。'] - 補足注記（空文字で非表示）
+     * @param {string} [options.confirmText='削除する'] - 実行ボタンのラベル
+     * @param {string} [options.cancelText='キャンセル'] - キャンセルボタンのラベル
+     * @returns {Promise<boolean>} 削除実行が選択された場合 true、キャンセル時 false
+     */
+    function showConfirmModal(options = {}) {
+      setupConfirmModal();
+
+      if (confirmModalResolver) {
+        const prevResolve = confirmModalResolver;
+        confirmModalResolver = null;
+        prevResolve(false);
+      }
+
+      const overlay = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-modal-title');
+      const headerIconEl = document.getElementById('confirm-modal-header-icon');
+      const messageEl = document.getElementById('confirm-modal-message');
+      const targetBox = document.getElementById('confirm-modal-target');
+      const targetIconEl = document.getElementById('confirm-modal-target-icon');
+      const targetTitleEl = document.getElementById('confirm-modal-target-title');
+      const targetMetaEl = document.getElementById('confirm-modal-target-meta');
+      const warningBox = document.getElementById('confirm-modal-warning');
+      const warningTextEl = document.getElementById('confirm-modal-warning-text');
+      const noteEl = document.getElementById('confirm-modal-note');
+      const okTextEl = document.getElementById('confirm-modal-ok-text');
+      const cancelBtn = document.getElementById('confirm-modal-cancel');
+
+      if (!overlay) {
+        return Promise.resolve(false);
+      }
+
+      titleEl.textContent = options.title || '削除の確認';
+      headerIconEl.textContent = options.headerIcon || 'delete';
+      messageEl.textContent = options.message || 'この項目を削除しますか？';
+      okTextEl.textContent = options.confirmText || '削除する';
+      cancelBtn.textContent = options.cancelText || 'キャンセル';
+
+      if (options.itemTitle) {
+        targetBox.classList.remove('hidden');
+        targetTitleEl.textContent = options.itemTitle;
+        targetIconEl.textContent = options.itemIcon || 'description';
+        if (options.itemMeta) {
+          targetMetaEl.textContent = options.itemMeta;
+          targetMetaEl.classList.remove('hidden');
+        } else {
+          targetMetaEl.textContent = '';
+          targetMetaEl.classList.add('hidden');
+        }
+      } else {
+        targetBox.classList.add('hidden');
+        targetTitleEl.textContent = '';
+        targetMetaEl.textContent = '';
+        targetMetaEl.classList.add('hidden');
+      }
+
+      if (options.warning) {
+        warningBox.classList.remove('hidden');
+        warningTextEl.textContent = options.warning;
+      } else {
+        warningBox.classList.add('hidden');
+        warningTextEl.textContent = '';
+      }
+
+      const noteText = options.note === undefined ? 'この操作は取り消せません。' : options.note;
+      if (noteText === '') {
+        noteEl.classList.add('hidden');
+        noteEl.textContent = '';
+      } else {
+        noteEl.classList.remove('hidden');
+        noteEl.textContent = noteText;
+      }
+
+      confirmModalPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      overlay.classList.add('active');
+
+      setTimeout(() => {
+        if (overlay.classList.contains('active') && cancelBtn) {
+          cancelBtn.focus();
+        }
+      }, 30);
+
+      return new Promise((resolve) => {
+        confirmModalResolver = resolve;
+      });
+    }
+
+    /**
+     * 削除確認モーダルを閉じ、待機中の Promise に結果を返す
+     *
+     * @param {boolean} result - 確定なら true、キャンセルなら false
+     */
+    function closeConfirmModal(result) {
+      const overlay = document.getElementById('confirm-modal');
+      if (overlay) {
+        overlay.classList.remove('active');
+      }
+
+      const resolve = confirmModalResolver;
+      confirmModalResolver = null;
+      if (resolve) {
+        resolve(Boolean(result));
+      }
+
+      if (confirmModalPrevFocus && confirmModalPrevFocus.isConnected) {
+        confirmModalPrevFocus.focus();
+      }
+      confirmModalPrevFocus = null;
+    }
+
     /**
      * 画面右下にトースト通知メッセージをポップアップ表示する (3秒後に自動消去)
      *
@@ -6698,6 +7078,8 @@
 
         const modal = document.getElementById('modal');
         if (modal && modal.classList.contains('active')) return;
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && confirmModal.classList.contains('active')) return;
 
         const tabName = TAB_SHORTCUTS[e.key.toLowerCase()];
         if (!tabName) return;

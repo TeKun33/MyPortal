@@ -1,7 +1,7 @@
 # マイポータル (MyPortal)
 
 - **作成者**: TeKun33
-- **バージョン**: 1.1.6
+- **バージョン**: 1.1.7
 - **デプロイ先**: [Web App URL](https://script.google.com/macros/s/AKfycbw9pZTRX4idXfr5XPbreF1_6PLQnZsuDRsMR6f2jsvWbpO1y79KLCm1SHfUyrMYRMTD/exec)
 - **プラットフォーム**: Google Apps Script (GAS)
 
