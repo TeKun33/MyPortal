@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>マイポータル</title>
 
-  <!-- フォント & アイコン -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- フォント -->
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap"
     rel="stylesheet">
+
+  <!-- アイコン -->
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
 
@@ -21,12 +21,12 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <style>
-    /* ==========================================================================
-       1. CSS変数・テーマ定義 (カラーパレット & ライト/ダークモード)
-       ==========================================================================
-       - 5つのカラーテーマ (ocean, sunset, forest, lavender, rose)
-       - ライトモード & ダークモードのベースカラー・グラスモーフィズム設定
-       */
+    /*  ==========================================================================
+        1. CSS変数・テーマ定義 (カラーパレット & ライト/ダークモード)
+        ==========================================================================
+      - 5つのカラーテーマ (ocean, sunset, forest, lavender, rose)
+      - ライトモード & ダークモードのベースカラー・グラスモーフィズム設定
+    */
     :root {
       /* 共有設定 */
       --font-sans: 'Inter', 'Noto Sans JP', sans-serif;
@@ -130,9 +130,9 @@
       --skeleton-2: var(--glass-bg);
     }
 
-    /* ==========================================================================
-       2. リセット & 基本スタイル (Reset & Base Styles)
-       ========================================================================== */
+    /*  ==========================================================================
+        2. リセット & 基本スタイル (Reset & Base Styles)
+        ========================================================================== */
     html,
     body {
       overflow-x: hidden;
@@ -160,9 +160,9 @@
       vertical-align: middle;
     }
 
-    /* ==========================================================================
-       3. 背景アニメーション (Animated Ambient Gradient)
-       ========================================================================== */
+    /*  ==========================================================================
+        3. 背景アニメーション (Animated Ambient Gradient)
+        ========================================================================== */
     .bg-gradient {
       background: linear-gradient(135deg, var(--gradient-start) 0%, var(--gradient-end) 100%);
       opacity: 0.05;
@@ -188,9 +188,9 @@
       }
     }
 
-    /* ==========================================================================
-       4. 全体レイアウト & ヘッダーナビゲーション (Layout & Header)
-       ========================================================================== */
+    /*  ==========================================================================
+        4. 全体レイアウト & ヘッダーナビゲーション (Layout & Header)
+        ========================================================================== */
     header {
       background: var(--glass-bg);
       backdrop-filter: blur(20px);
@@ -272,9 +272,9 @@
       background: #f43f5e;
     }
 
-    /* ==========================================================================
-       5. ダッシュボードグリッド & ウィジェットコンテナ (Dashboard Grid)
-       ========================================================================== */
+    /*  ==========================================================================
+        5. ダッシュボードグリッド & ウィジェットコンテナ (Dashboard Grid)
+        ========================================================================== */
     .dashboard {
       grid-template-columns: 1fr;
     }
@@ -367,9 +367,9 @@
       transform: translateY(-1px);
     }
 
-    /* ==========================================================================
-       6. ブックマークウィジェット (カードUI, ホバーアクション, アイコンピッカー)
-       ========================================================================== */
+    /*  ==========================================================================
+        6. ブックマークウィジェット (カードUI, ホバーアクション, アイコンピッカー)
+        ========================================================================== */
     .bookmark-grid {
       grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     }
@@ -498,9 +498,9 @@
       font-size: 14px;
     }
 
-    /* ==========================================================================
-       6.1 ブックマークカテゴリタブバー (Category Tab Bar)
-       ========================================================================== */
+    /*  ==========================================================================
+        6.1 ブックマークカテゴリタブバー (Category Tab Bar)
+        ========================================================================== */
     .bookmark-category-bar {
       display: flex;
       align-items: center;
@@ -613,17 +613,12 @@
     }
 
     .bookmark-category-manage-btn {
-      width: 32px;
-      height: 32px;
-      min-width: 32px;
-      border-radius: 50%;
       background: var(--bg-secondary);
       border: 1px solid var(--border-color);
       color: var(--text-secondary);
       display: flex;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
       transition: var(--transition);
       flex-shrink: 0;
     }
@@ -749,9 +744,9 @@
       box-shadow: 0 2px 6px rgba(var(--primary-rgb), 0.4);
     }
 
-    /* ==========================================================================
-       7. Gmail ウィジェット (メール一覧カード, 未読インジケーター, アバター)
-       ========================================================================== */
+    /*  ==========================================================================
+        7. Gmail ウィジェット (メール一覧カード, 未読インジケーター, アバター)
+        ========================================================================== */
     .email-list {
       grid-template-columns: 1fr;
     }
@@ -910,9 +905,9 @@
       box-shadow: 0 0 6px rgba(var(--primary-rgb), 0.5);
     }
 
-    /* ==========================================================================
-       8. Google カレンダーウィジェット (7日グリッド, 予定チップ, 終日予定)
-       ========================================================================== */
+    /*  ==========================================================================
+        8. Google カレンダーウィジェット (7日グリッド, 予定チップ, 終日予定)
+        ========================================================================== */
     .calendar-view {
       scroll-snap-type: x mandatory;
       -webkit-overflow-scrolling: touch;
@@ -1163,9 +1158,9 @@
       font-size: 14px;
     }
 
-    /* ==========================================================================
-       9. Google Tasks ウィジェット (タスクリスト, 完了チェック, 期限表示)
-       ========================================================================== */
+    /*  ==========================================================================
+        9. Google Tasks ウィジェット (タスクリスト, 完了チェック, 期限表示)
+        ========================================================================== */
     .tasks-list {
       grid-template-columns: 1fr;
     }
@@ -1384,9 +1379,9 @@
       color: var(--accent);
     }
 
-    /* ==========================================================================
-       11. 汎用動的モーダル (入力フォーム, ドロップダウン, スウォッチ)
-       ========================================================================== */
+    /*  ==========================================================================
+        11. 汎用動的モーダル (入力フォーム, ドロップダウン, スウォッチ)
+        ========================================================================== */
     .modal-overlay {
       background: rgba(0, 0, 0, 0.5);
       backdrop-filter: blur(5px);
@@ -1829,9 +1824,9 @@
       opacity: 0.85;
     }
 
-    /* ==========================================================================
-       12. トースト通知 (成功/エラー/情報通知ポップアップ & プログレスバー)
-       ========================================================================== */
+    /*  ==========================================================================
+        12. トースト通知 (成功/エラー/情報通知ポップアップ & プログレスバー)
+        ========================================================================== */
     /* .toast-container layout handled by Tailwind */
 
     .toast-container {
@@ -1915,9 +1910,9 @@
       }
     }
 
-    /* ==========================================================================
-       13. スケルトンローディング & 空状態 (Shimmer Loading Animation)
-       ========================================================================== */
+    /*  ==========================================================================
+        13. スケルトンローディング & 空状態 (Shimmer Loading Animation)
+        ========================================================================== */
     @keyframes shimmer {
       0% {
         background-position: -200% 0;
@@ -1974,9 +1969,9 @@
       opacity: 0.5;
     }
 
-    /* ==========================================================================
-       14. タブ切り替えバー (スライディングインジケーターアニメーション)
-       ========================================================================== */
+    /*  ==========================================================================
+        14. タブ切り替えバー (スライディングインジケーターアニメーション)
+        ========================================================================== */
     .tab-bar {
       background: var(--bg-secondary);
       border-radius: var(--radius-lg);
@@ -2038,9 +2033,9 @@
       }
     }
 
-    /* ==========================================================================
-       15. ドラッグ＆ドロップ並び替えスタイル (Dragging, Drag-Over)
-       ========================================================================== */
+    /*  ==========================================================================
+        15. ドラッグ＆ドロップ並び替えスタイル (Dragging, Drag-Over)
+        ========================================================================== */
     .bookmark-card[draggable="true"] {
       cursor: grab;
     }
@@ -2083,9 +2078,9 @@
       font-size: 18px;
     }
 
-    /* ==========================================================================
-       16. レスポンシブ対応 & タッチ最適化 (Mobile / Tablet Layouts)
-       ========================================================================== */
+    /*  ==========================================================================
+        16. レスポンシブ対応 & タッチ最適化 (Mobile / Tablet Layouts)
+        ========================================================================== */
     @media (hover: none),
     (max-width: 768px) {
       .delete-bookmark-btn {
@@ -2204,9 +2199,9 @@
     }
 
 
-    /* ==========================================================================
-       17. QRコード生成ツールスタイル (プレビュー, スライダー, カラーピッカー)
-       ========================================================================== */
+    /*  ==========================================================================
+        17. QRコード生成ツールスタイル (プレビュー, スライダー, カラーピッカー)
+        ========================================================================== */
     .qr-preview-area {
       display: flex;
       align-items: center;
@@ -2363,9 +2358,9 @@
 <body data-theme="ocean" data-mode="light">
   <div class="bg-gradient fixed top-0 left-0 w-screen h-screen -z-10"></div>
 
-  <!-- ==========================================================================
-       ヘッダーバー: ロゴ、バージョン、時計、テーマ切替、ユーザー情報
-       ========================================================================== -->
+  <!--  ==========================================================================
+        ヘッダーバー: ロゴ、バージョン、時計、テーマ切替、ユーザー情報
+        ========================================================================== -->
   <header
     class="flex flex-wrap md:flex-nowrap justify-between items-center py-3.5 px-4 sm:px-6 md:px-8 sticky top-0 z-[100] gap-3">
     <div class="header-left flex items-center justify-between w-full md:w-auto">
@@ -2373,7 +2368,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.7</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.1.8</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2413,11 +2408,11 @@
     <div class="header-right hidden md:flex items-center gap-4 order-2 md:order-3">
       <span class="user-email text-sm font-medium truncate max-w-[150px] lg:max-w-[220px]"
         id="user-email-display">読み込み中...</span>
-      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1"
+      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1 cursor-pointer"
         onclick="showAboutModal()" title="マイポータルについて">
         <span class="material-symbols-rounded text-base">info</span> アプリについて
       </button>
-      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1 whitespace-nowrap"
+      <button class="btn btn-secondary py-1.5 px-3 text-xs rounded-full flex items-center gap-1 whitespace-nowrap cursor-pointer"
         onclick="showShortcutsModal()" title="キーボードショートカット一覧">
         <span class="material-symbols-rounded text-base">keyboard</span> ショートカット
       </button>
@@ -2438,32 +2433,38 @@
           class="theme-circle theme-rose w-5 h-5 rounded-full cursor-pointer border-2 border-transparent transition-transform duration-200"
           data-color="rose" onclick="setTheme('rose')"></div>
       </div>
-      <button class="theme-toggle flex items-center justify-center w-10 h-10 rounded-full" onclick="toggleDarkMode()"
+      <button class="theme-toggle flex items-center justify-center w-10 h-10 rounded-full cursor-pointer" onclick="toggleDarkMode()"
         title="テーマ切り替え">
         <span class="material-symbols-rounded" id="mode-icon">light_mode</span>
       </button>
     </div>
   </header>
 
-  <!-- ==========================================================================
-       メインダッシュボード: ウィジェット配置コンテナ
-       ========================================================================== -->
+  <!--  ==========================================================================
+        メインダッシュボード: ウィジェット配置コンテナ
+        ========================================================================== -->
   <main class="dashboard max-w-[1600px] mx-auto p-3 sm:p-6 lg:p-8 grid gap-4 sm:gap-6 lg:gap-8">
     <!-- Bookmarks Widget -->
-    <!-- --------------------------------------------------------------------------
-         セクション 1: ブックマークウィジェット (一覧表示・追加・編集・並び替え)
-         -------------------------------------------------------------------------- -->
+    <!--  --------------------------------------------------------------------------
+          セクション 1: ブックマークウィジェット (一覧表示・追加・編集・並び替え)
+          -------------------------------------------------------------------------- -->
       <section class="widget bookmarks-widget col-span-full p-4 sm:p-6 flex flex-col overflow-hidden"
       id="widget-bookmarks">
       <div class="widget-header flex justify-between items-center mb-4 sm:mb-6">
         <h2 class="text-lg sm:text-xl font-semibold flex items-center gap-2"><span
             class="material-symbols-rounded">bookmark</span>
           ブックマーク</h2>
-        <button
-          class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1"
-          onclick="showAddBookmarkModal()">
-          <span class="material-symbols-rounded text-base sm:text-lg">bookmark_add</span> 追加
-        </button>
+        <div class="flex">
+          <button
+            class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm cursor-pointer mr-3"
+            onclick="showAddBookmarkModal()">
+            <span class="material-symbols-rounded text-base sm:text-lg">bookmark_add</span> 追加
+          </button>
+          <button class="bookmark-category-manage-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm cursor-pointer"
+            onclick="showCategoryManageModal()" title="カテゴリ管理・並び替え">
+            <span class="material-symbols-rounded text-base sm:text-lg">bookmarks</span>カテゴリ
+          </button>
+        </div>
       </div>
       <!-- カテゴリタブバー -->
       <div class="bookmark-category-bar" id="bookmark-category-bar" style="display: none;">
@@ -2472,9 +2473,6 @@
             <div class="bookmark-category-indicator" id="bookmark-category-indicator"></div>
           </div>
         </div>
-        <button class="bookmark-category-manage-btn" onclick="showCategoryManageModal()" title="カテゴリ管理・並び替え">
-          <span class="material-symbols-rounded">bookmarks</span>
-        </button>
       </div>
       <div class="bookmark-grid grid gap-3 sm:gap-4" id="bookmarks-container">
         <!-- Skeleton -->
@@ -2486,9 +2484,9 @@
     </section>
 
     <!-- Tabbed Widget: Gmail / Calendar / Tasks -->
-    <!-- --------------------------------------------------------------------------
-         セクション 2: タブ統合ウィジェット (Gmail / カレンダー / Tasks / QRコード)
-         -------------------------------------------------------------------------- -->
+    <!--  --------------------------------------------------------------------------
+          セクション 2: タブ統合ウィジェット (Gmail / カレンダー / Tasks / QRコード)
+          -------------------------------------------------------------------------- -->
       <section class="widget tabbed-widget col-span-full p-4 sm:p-6 flex flex-col overflow-hidden" id="widget-tabbed">
       <div class="widget-header flex flex-col gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div class="tab-bar flex relative p-1" id="tab-bar">
@@ -2526,7 +2524,7 @@
             <button
               class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform"
               id="btn-refresh-emails" onclick="loadEmails()" title="メールを更新">
-              <span class="material-symbols-rounded text-lg sm:text-xl" id="icon-refresh-emails">refresh</span>
+              <span class="material-symbols-rounded text-lg sm:text-xl cursor-pointer" id="icon-refresh-emails">refresh</span>
             </button>
             <a href="https://mail.google.com" target="_blank" rel="noopener noreferrer"
               class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 sm:gap-1.5"
@@ -2538,15 +2536,15 @@
           <div id="tab-action-calendar" style="display:none"
             class="week-nav-group flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
             <div class="flex items-center gap-1 sm:gap-2">
-              <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
+              <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center cursor-pointer"
                 onclick="navigateWeek(-1)" title="前週">
                 <span class="material-symbols-rounded text-lg sm:text-xl">chevron_left</span>
               </button>
-              <button class="btn btn-secondary btn-sm py-1 px-2.5 sm:px-3 text-xs sm:text-sm rounded-full"
+              <button class="btn btn-secondary btn-sm py-1 px-2.5 sm:px-3 text-xs sm:text-sm rounded-full cursor-pointer"
                 onclick="navigateWeek(0)" title="今週に戻る">
                 今週
               </button>
-              <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
+              <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center cursor-pointer"
                 onclick="navigateWeek(1)" title="次週">
                 <span class="material-symbols-rounded text-lg sm:text-xl">chevron_right</span>
               </button>
@@ -2561,12 +2559,12 @@
                 <span>取得中...</span>
               </span>
               <button
-                class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform"
+                class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer"
                 id="btn-refresh-calendar" onclick="loadEvents()" title="カレンダーを更新">
                 <span class="material-symbols-rounded text-lg sm:text-xl" id="icon-refresh-calendar">refresh</span>
               </button>
               <button
-                class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1"
+                class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
                 onclick="showAddEventModal()">
                 <span class="material-symbols-rounded text-base sm:text-lg">calendar_add_on</span> 予定追加
               </button>
@@ -2586,17 +2584,17 @@
               <span>取得中...</span>
             </span>
             <button
-              class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform"
+              class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer"
               id="btn-refresh-tasks" onclick="loadTasks()" title="タスクを更新">
               <span class="material-symbols-rounded text-lg sm:text-xl" id="icon-refresh-tasks">refresh</span>
             </button>
             <button
-              class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1"
+              class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
               id="btn-add-tasklist" onclick="showAddTaskListModal()" title="新しいタスクリストを作成">
               <span class="material-symbols-rounded text-base sm:text-lg">playlist_add</span> リスト追加
             </button>
             <button
-              class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1"
+              class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
               onclick="showAddTaskModal()">
               <span class="material-symbols-rounded text-base sm:text-lg">add_task</span> タスク追加
             </button>
@@ -2760,8 +2758,8 @@
   <footer
     class="max-w-[1600px] mx-auto py-6 sm:py-8 px-4 sm:px-8 flex flex-col md:flex-row justify-between items-center gap-3 sm:gap-4 text-xs opacity-70 border-t border-slate-200 dark:border-slate-800 mt-6 sm:mt-8 text-center md:text-left">
     <div class="flex flex-wrap justify-center items-center gap-2 sm:gap-4">
-      <button class="hover:underline py-1 px-1" onclick="showAboutModal()">マイポータルについて</button>
-      <button class="hover:underline py-1 px-1" onclick="showShortcutsModal()">ショートカット一覧</button>
+      <button class="hover:underline py-1 px-1 cursor-pointer" onclick="showAboutModal()">マイポータルについて</button>
+      <button class="hover:underline py-1 px-1 cursor-pointer" onclick="showShortcutsModal()">ショートカット一覧</button>
       <span class="sm:hidden">•</span>
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
@@ -2781,15 +2779,15 @@
         <h3 class="text-lg sm:text-xl font-semibold" id="modal-title">タイトル</h3>
         <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center"
           onclick="hideModal()">
-          <span class="material-symbols-rounded text-lg sm:text-xl">close</span>
+          <span class="material-symbols-rounded text-lg sm:text-xl cursor-pointer">close</span>
         </button>
       </div>
       <div class="modal-body overflow-y-auto pr-1 flex-1" id="modal-body">
         <!-- Form injected via JS -->
       </div>
       <div class="modal-actions flex justify-end gap-3 sm:gap-4 mt-6 sm:mt-8 flex-shrink-0">
-        <button class="btn btn-secondary text-xs sm:text-sm py-2 px-4" onclick="hideModal()">キャンセル</button>
-        <button class="btn btn-primary text-xs sm:text-sm py-2 px-4" id="modal-submit">保存</button>
+        <button class="btn btn-secondary text-xs sm:text-sm py-2 px-4 cursor-pointer" onclick="hideModal()">キャンセル</button>
+        <button class="btn btn-primary text-xs sm:text-sm py-2 px-4 cursor-pointer" id="modal-submit">保存</button>
       </div>
     </div>
   </div>
@@ -2809,7 +2807,7 @@
           </div>
           <h3 class="text-base sm:text-lg font-semibold leading-snug" id="confirm-modal-title">削除の確認</h3>
         </div>
-        <button type="button" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+        <button type="button" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
           onclick="closeConfirmModal(false)" aria-label="閉じる">
           <span class="material-symbols-rounded text-lg">close</span>
         </button>
@@ -4840,7 +4838,7 @@
         <div class="category-manage-container" style="display: flex; flex-direction: column; gap: 0.85rem;">
           <div class="category-add-row" style="display: flex; gap: 0.5rem; align-items: center;">
             <input type="text" id="manage-new-category-input" class="form-input" placeholder="新しいカテゴリ名" style="flex: 1; padding: 0.55rem 0.8rem; font-size: 0.875rem; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary);">
-            <button type="button" class="btn btn-primary" onclick="handleAddCategoryFromModal()" style="padding: 0.55rem 1rem; font-size: 0.875rem; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.25rem;">
+            <button type="button" class="btn btn-primary cursor-pointer" onclick="handleAddCategoryFromModal()" style="padding: 0.55rem 1rem; font-size: 0.875rem; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.25rem;">
               <span class="material-symbols-rounded" style="font-size: 18px;">add</span> 追加
             </button>
           </div>
@@ -5016,10 +5014,10 @@
         return `
           <div class="bookmark-card" draggable="true" data-bm-index="${idx}" data-bm-url="${escapeHtml(bm.url)}" onclick="handleBookmarkClick(event, this.dataset.bmUrl)">
             <div class="bookmark-actions flex items-center gap-1">
-              <button class="bookmark-action-btn" onclick="event.stopPropagation(); showEditBookmarkModal(${idx})" title="編集">
+              <button class="bookmark-action-btn cursor-pointer" onclick="event.stopPropagation(); showEditBookmarkModal(${idx})" title="編集">
                 <span class="material-symbols-rounded">edit</span>
               </button>
-              <button class="bookmark-action-btn delete-btn" onclick="event.stopPropagation(); deleteBookmark(${idx})" title="削除">
+              <button class="bookmark-action-btn delete-btn cursor-pointer" onclick="event.stopPropagation(); deleteBookmark(${idx})" title="削除">
                 <span class="material-symbols-rounded">delete</span>
               </button>
             </div>
@@ -5627,7 +5625,7 @@
           <div class="day-header group/head cursor-pointer rounded-lg p-1 transition-colors hover:bg-black/5 dark:hover:bg-white/5" onclick="showAddEventModal('${dateISOString}')" title="${d.getMonth() + 1}月${d.getDate()}日に予定を追加">
             <div class="flex items-center justify-between px-1">
               <span class="day-name">${days[d.getDay()]}</span>
-              <button class="day-add-btn w-5 h-5 rounded-full flex items-center justify-center transition-all opacity-40 group-hover/head:opacity-100 hover:scale-110" onclick="event.stopPropagation(); showAddEventModal('${dateISOString}')" title="この日に予定を追加">
+              <button class="day-add-btn w-5 h-5 rounded-full flex items-center justify-center transition-all opacity-40 group-hover/head:opacity-100 hover:scale-110 cursor-pointer" onclick="event.stopPropagation(); showAddEventModal('${dateISOString}')" title="この日に予定を追加">
                 <span class="material-symbols-rounded" style="font-size: 14px;">add</span>
               </button>
             </div>
@@ -5638,7 +5636,7 @@
               <div class="space-y-2">
                 ${eventsHtml}
               </div>
-              <button class="add-event-inline-btn w-full py-1.5 px-2 rounded-lg border border-dashed text-xs flex items-center justify-center gap-1 transition-all mt-2" onclick="event.stopPropagation(); showAddEventModal('${dateISOString}')" title="${d.getMonth() + 1}月${d.getDate()}日に予定を追加">
+              <button class="add-event-inline-btn w-full py-1.5 px-2 rounded-lg border border-dashed text-xs flex items-center justify-center gap-1 transition-all mt-2 cursor-pointer" onclick="event.stopPropagation(); showAddEventModal('${dateISOString}')" title="${d.getMonth() + 1}月${d.getDate()}日に予定を追加">
                 <span class="material-symbols-rounded" style="font-size: 14px;">calendar_add_on</span>
                 <span class="text-[0.7rem] font-medium">予定を追加</span>
               </button>
@@ -6030,10 +6028,10 @@
                 </div>
               </div>
               <div class="task-actions flex items-center gap-1 shrink-0">
-                <button class="task-action-btn edit-task-btn p-1 rounded hover:text-primary transition-colors" onclick="event.stopPropagation(); showEditTaskModal('${list.listId}', '${task.id}')" title="編集">
+                <button class="task-action-btn edit-task-btn p-1 rounded hover:text-primary transition-colors cursor-pointer" onclick="event.stopPropagation(); showEditTaskModal('${list.listId}', '${task.id}')" title="編集">
                   <span class="material-symbols-rounded text-base">edit</span>
                 </button>
-                <button class="task-action-btn delete-task-btn p-1 rounded hover:text-red-500 transition-colors" onclick="event.stopPropagation(); deleteTask('${list.listId}', '${task.id}')" title="削除">
+                <button class="task-action-btn delete-task-btn p-1 rounded hover:text-red-500 transition-colors cursor-pointer" onclick="event.stopPropagation(); deleteTask('${list.listId}', '${task.id}')" title="削除">
                   <span class="material-symbols-rounded text-base">delete</span>
                 </button>
               </div>
@@ -6043,7 +6041,7 @@
 
         const emptyHtml = `<div class="task-group-empty">タスクはありません</div>`;
         const deleteListBtn = list.isDefault ? '' : `
-                <button class="task-action-btn delete-btn p-1 rounded transition-colors" onclick="deleteTaskList('${list.listId}')" title="リストを削除">
+                <button class="task-action-btn delete-btn p-1 rounded transition-colors cursor-pointer" onclick="deleteTaskList('${list.listId}')" title="リストを削除">
                   <span class="material-symbols-rounded text-base">delete</span>
                 </button>`;
 
@@ -6054,10 +6052,10 @@
               <span class="task-group-name" title="${escapeHtml(list.listTitle)}">${escapeHtml(list.listTitle)}</span>
               ${list.isDefault ? '<span class="task-group-default-badge" title="Google Tasks のデフォルトリスト（削除不可）">デフォルト</span>' : ''}
               <div class="task-group-actions shrink-0">
-                <button class="task-action-btn p-1 rounded transition-colors" onclick="showAddTaskModal('${list.listId}')" title="このリストにタスクを追加">
+                <button class="task-action-btn p-1 rounded transition-colors cursor-pointer" onclick="showAddTaskModal('${list.listId}')" title="このリストにタスクを追加">
                   <span class="material-symbols-rounded text-base">add</span>
                 </button>
-                <button class="task-action-btn p-1 rounded transition-colors" onclick="showEditTaskListModal('${list.listId}')" title="リスト名を変更">
+                <button class="task-action-btn p-1 rounded transition-colors cursor-pointer" onclick="showEditTaskListModal('${list.listId}')" title="リスト名を変更">
                   <span class="material-symbols-rounded text-base">edit</span>
                 </button>${deleteListBtn}
               </div>
@@ -6558,7 +6556,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.7</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.8</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">

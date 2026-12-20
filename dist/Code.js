@@ -49,7 +49,7 @@ const QR_MIME_EXT = {
     'image/jpeg': '.jpg',
     'image/svg+xml': '.svg'
 };
-const QR_FOLDER_NAME = 'マイポータル - QRコード';
+const QR_FOLDER_NAME = "マイポータル - QRコード";
 /* ==========================================================================
  * 内部ヘルパー関数（末尾 `_` により google.script.run から非公開）
  * ========================================================================== */
@@ -83,7 +83,7 @@ function toClientError_(e) {
 function getActiveEmail_() {
     const email = Session.getActiveUser().getEmail();
     if (!email) {
-        throw userError_('ユーザーを特定できません。Googleアカウントでログインしてください');
+        throw userError_("ユーザーを特定できません。Googleアカウントでログインしてください");
     }
     return email;
 }
@@ -126,7 +126,7 @@ function log_(action, detail) {
 function withUserLock_(fn) {
     const lock = LockService.getUserLock();
     if (!lock.tryLock(10000)) {
-        throw userError_('他の処理が実行中です。しばらくしてから再度お試しください');
+        throw userError_("他の処理が実行中です。しばらくしてから再度お試しください");
     }
     try {
         return fn();
@@ -175,76 +175,76 @@ function utf8Bytes_(s) {
 }
 /**
  * 単一行文字列をサニタイズし、制御文字除去・前後空白トリム・文字数制限を行う
- * @param {unknown} v - 入力値
+ * @param {unknown} input_value - 入力値
  * @param {number} max - 最大文字数
  * @returns {string} サニタイズ済み文字列
  */
-function sanitizeString_(v, max) {
-    if (typeof v !== 'string')
+function sanitizeString_(input_value, max) {
+    if (typeof input_value !== 'string')
         return '';
-    return v.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max);
+    return input_value.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max);
 }
 /**
  * 複数行テキスト（説明・メモ等）から改行・タブ以外の制御文字を除去して長さを制限する
- * @param {unknown} v - 入力値
+ * @param {unknown} input_value - 入力値
  * @param {number} max - 最大文字数
  * @returns {string} サニタイズ済み文字列
  */
-function sanitizeMultilineString_(v, max) {
-    if (typeof v !== 'string')
+function sanitizeMultilineString_(input_value, max) {
+    if (typeof input_value !== 'string')
         return '';
-    return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, max);
+    return input_value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, max);
 }
 /**
  * URL が安全な http:// または https:// 形式かを検証する
- * @param {unknown} u - 検証対象
+ * @param {unknown} url - 検証対象
  * @returns {boolean} 安全なURLであれば true
  */
-function isSafeUrl_(u) {
-    if (typeof u !== 'string')
+function isSafeUrl_(url) {
+    if (typeof url !== 'string')
         return false;
-    if (u.length === 0 || u.length > MAX_URL)
+    if (url.length === 0 || url.length > MAX_URL)
         return false;
-    if (/[\u0000-\u001F\u007F]/.test(u))
+    if (/[\u0000-\u001F\u007F]/.test(url))
         return false;
-    return /^https?:\/\/[^\s<>"'`]+$/i.test(u);
+    return /^https?:\/\/[^\s<>"'`]+$/i.test(url);
 }
 /**
  * Material Symbols アイコン名をサニタイズする
- * @param {unknown} v - アイコン名
+ * @param {unknown} icon_name - アイコン名
  * @returns {string} 許可された形式のアイコン名、または 'language'
  */
-function sanitizeIcon_(v) {
-    if (typeof v === 'string' && /^[a-z0-9_]{1,64}$/.test(v)) {
-        return v;
+function sanitizeIcon_(icon_name) {
+    if (typeof icon_name === 'string' && /^[a-z0-9_]{1,64}$/.test(icon_name)) {
+        return icon_name;
     }
     return 'language';
 }
 /**
  * ブックマーク1件分の入力値を検証・正規化する
- * @param {unknown} raw - 生のブックマークオブジェクト
+ * @param {unknown} bookmark_raw - 生のブックマークオブジェクト
  * @returns {StoredBookmark} 正規化済みブックマーク
  */
-function sanitizeBookmark_(raw) {
-    if (!raw || typeof raw !== 'object') {
-        throw userError_('ブックマークの形式が不正です');
+function sanitizeBookmark_(bookmark_raw) {
+    if (!bookmark_raw || typeof bookmark_raw !== 'object') {
+        throw userError_("ブックマークの形式が不正です");
     }
-    const obj = raw;
-    const title = sanitizeString_(obj['title'], MAX_TITLE);
+    const bookmark_obj = bookmark_raw;
+    const title = sanitizeString_(bookmark_obj['title'], MAX_TITLE);
     if (!title) {
-        throw userError_('タイトルを入力してください');
+        throw userError_("タイトルを入力してください");
     }
-    const rawUrl = typeof obj['url'] === 'string' ? obj['url'].trim() : '';
+    const rawUrl = typeof bookmark_obj['url'] === 'string' ? bookmark_obj['url'].trim() : '';
     if (!isSafeUrl_(rawUrl)) {
-        throw userError_('URLは http:// または https:// で始まる必要があります');
+        throw userError_("URLは http:// または https:// で始まる必要があります");
     }
-    const category = sanitizeString_(obj['category'], MAX_CATEGORY);
-    const icon = sanitizeIcon_(obj['icon']);
+    const category = sanitizeString_(bookmark_obj['category'], MAX_CATEGORY);
+    const icon = sanitizeIcon_(bookmark_obj['icon']);
     let addedAt = new Date().toISOString();
-    if (typeof obj['addedAt'] === 'string' && obj['addedAt'].trim()) {
-        const parsed = new Date(obj['addedAt']);
+    if (typeof bookmark_obj['addedAt'] === 'string' && bookmark_obj['addedAt'].trim()) {
+        const parsed = new Date(bookmark_obj['addedAt']);
         if (!isNaN(parsed.getTime())) {
-            addedAt = obj['addedAt'];
+            addedAt = bookmark_obj['addedAt'];
         }
     }
     return {
@@ -257,16 +257,16 @@ function sanitizeBookmark_(raw) {
 }
 /**
  * カテゴリ並び順配列を検証・重複排除して正規化する
- * @param {unknown} v - カテゴリ配列
+ * @param {unknown} category_array - カテゴリ配列
  * @returns {string[]} 正規化済みカテゴリ配列
  */
-function sanitizeCategoryOrder_(v) {
-    if (!Array.isArray(v))
+function sanitizeCategoryOrder_(category_array) {
+    if (!Array.isArray(category_array))
         return [];
     const seen = new Set();
     const result = [];
-    for (let i = 0; i < v.length; i++) {
-        const cleaned = sanitizeString_(v[i], MAX_CATEGORY);
+    for (let i = 0; i < category_array.length; i++) {
+        const cleaned = sanitizeString_(category_array[i], MAX_CATEGORY);
         if (!cleaned || seen.has(cleaned))
             continue;
         seen.add(cleaned);
@@ -312,10 +312,10 @@ function readSettings_() {
 }
 /**
  * ユーザー設定を UserProperties に書き込む
- * @param {StoredSettings} s - 保存する設定
+ * @param {StoredSettings} setting_save - 保存する設定
  */
-function writeSettings_(s) {
-    props_().setProperty(PROP_SETTINGS, JSON.stringify(s));
+function writeSettings_(setting_save) {
+    props_().setProperty(PROP_SETTINGS, JSON.stringify(setting_save));
 }
 /**
  * 分割保存されたブックマーク配列を UserProperties から全件読み出す
@@ -354,21 +354,21 @@ function readBookmarks_() {
  * サニタイズ済みブックマーク配列をチャンク分割して UserProperties に保存する
  * - 件数上限および合計バイト上限を書き込み前に検証する
  * - 書き込み後に不要になった古いチャンクキーを削除する
- * @param {StoredBookmark[]} list - 保存するブックマーク配列
+ * @param {StoredBookmark[]} bookmarks_save - 保存するブックマーク配列
  */
-function writeBookmarks_(list) {
-    if (list.length > MAX_BOOKMARKS) {
+function writeBookmarks_(bookmarks_save) {
+    if (bookmarks_save.length > MAX_BOOKMARKS) {
         throw userError_(`ブックマークは最大${MAX_BOOKMARKS}件まで保存できます`);
     }
     const chunks = [];
     let currentChunk = [];
     let currentBytes = 2; // "[]"
-    for (let i = 0; i < list.length; i++) {
-        const bm = list[i];
+    for (let i = 0; i < bookmarks_save.length; i++) {
+        const bm = bookmarks_save[i];
         const itemJson = JSON.stringify(bm);
         const itemBytes = utf8Bytes_(itemJson);
         if (itemBytes + 2 > CHUNK_MAX_BYTES) {
-            throw userError_('ブックマーク1件あたりのデータが大きすぎます');
+            throw userError_("ブックマーク1件あたりのデータが大きすぎます");
         }
         const addedBytes = currentChunk.length === 0 ? itemBytes : 1 + itemBytes; // カンマ分 +1
         if (currentChunk.length > 0 && currentBytes + addedBytes > CHUNK_MAX_BYTES) {
@@ -389,7 +389,7 @@ function writeBookmarks_(list) {
         totalBytes += utf8Bytes_(chunks[i]);
     }
     if (totalBytes > BOOKMARKS_MAX_TOTAL_BYTES) {
-        throw userError_('保存容量の上限を超えています');
+        throw userError_("保存容量の上限を超えています");
     }
     const props = props_();
     const oldCountRaw = props.getProperty(PROP_BM_COUNT);
@@ -412,21 +412,21 @@ function writeBookmarks_(list) {
  */
 function parseDate_(s) {
     if (typeof s !== 'string' || !s.trim()) {
-        throw userError_('日時の形式が不正です');
+        throw userError_("日時の形式が不正です");
     }
     const d = new Date(s);
     if (isNaN(d.getTime())) {
-        throw userError_('日時の形式が不正です');
+        throw userError_("日時の形式が不正です");
     }
     return d;
 }
 /**
  * タスクリストID・タスクID などの識別子形式を検証する
- * @param {unknown} v - 検証対象ID
+ * @param {unknown} task_id - 検証対象ID
  * @param {string} label - エラー表示用の項目名
  */
-function assertId_(v, label) {
-    if (typeof v !== 'string' || !/^[A-Za-z0-9_\-@.]{1,256}$/.test(v)) {
+function assertId_(task_id, label) {
+    if (typeof task_id !== 'string' || !/^[A-Za-z0-9_\-@.]{1,256}$/.test(task_id)) {
         throw userError_(`${label}の形式が不正です`);
     }
 }
@@ -492,7 +492,7 @@ function getOrCreateQrFolder_(email) {
  */
 function doGet() {
     return HtmlService.createHtmlOutputFromFile('index')
-        .setTitle('マイポータル')
+        .setTitle("マイポータル")
         .addMetaTag('viewport', 'width=device-width, initial-scale=1')
         .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
@@ -540,7 +540,7 @@ function saveUserSettings(_clientEmail, settings) {
     try {
         getActiveEmail_();
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
-            throw userError_('設定の形式が不正です');
+            throw userError_("設定の形式が不正です");
         }
         const input = settings;
         return withUserLock_(() => {
@@ -555,12 +555,12 @@ function saveUserSettings(_clientEmail, settings) {
                 current.categoryOrder = sanitizeCategoryOrder_(input['categoryOrder']);
             }
             writeSettings_(current);
-            log_('設定', 'ユーザー設定を変更しました');
+            log_("設定", "ユーザー設定を変更しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('設定', 'ユーザー設定の変更に失敗しました');
+        log_("設定", "ユーザー設定の変更に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -577,12 +577,12 @@ function saveCategoryOrder(_clientEmail, categoryOrder) {
             const current = readSettings_();
             current.categoryOrder = sanitizeCategoryOrder_(categoryOrder);
             writeSettings_(current);
-            log_('カテゴリ', 'カテゴリの並び順を更新しました');
+            log_("カテゴリ", "カテゴリの並び順を更新しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('カテゴリ', 'カテゴリの並び順の更新に失敗しました');
+        log_("カテゴリ", "カテゴリの並び順の更新に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -608,7 +608,7 @@ function getBookmarks(_clientEmail) {
         }));
     }
     catch (error) {
-        log_('ブックマーク', 'ブックマーク一覧の取得に失敗しました');
+        log_("ブックマーク", "ブックマーク一覧の取得に失敗しました");
         return [];
     }
 }
@@ -635,12 +635,12 @@ function addBookmark(_clientEmail, title, url, category, icon) {
             const list = readBookmarks_();
             list.push(bm);
             writeBookmarks_(list);
-            log_('ブックマーク', '新しいブックマークを追加しました');
+            log_("ブックマーク", "新しいブックマークを追加しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('ブックマーク', '新しいブックマークの追加に失敗しました');
+        log_("ブックマーク", "新しいブックマークの追加に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -660,7 +660,7 @@ function updateBookmark(_clientEmail, index, title, url, category, icon) {
         return withUserLock_(() => {
             const list = readBookmarks_();
             if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= list.length) {
-                return { success: false, error: '指定されたブックマークが見つかりません' };
+                return { success: false, error: "指定されたブックマークが見つかりません" };
             }
             const existing = list[index];
             const updated = sanitizeBookmark_({
@@ -672,12 +672,12 @@ function updateBookmark(_clientEmail, index, title, url, category, icon) {
             });
             list[index] = updated;
             writeBookmarks_(list);
-            log_('ブックマーク', 'ブックマークを更新しました');
+            log_("ブックマーク", "ブックマークを更新しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('ブックマーク', 'ブックマークの更新に失敗しました');
+        log_("ブックマーク", "ブックマークの更新に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -693,16 +693,16 @@ function deleteBookmark(_clientEmail, index) {
         return withUserLock_(() => {
             const list = readBookmarks_();
             if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= list.length) {
-                return { success: false, error: '指定されたブックマークが見つかりません' };
+                return { success: false, error: "指定されたブックマークが見つかりません" };
             }
             list.splice(index, 1);
             writeBookmarks_(list);
-            log_('ブックマーク', 'ブックマークを削除しました');
+            log_("ブックマーク", "ブックマークを削除しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('ブックマーク', 'ブックマークの削除に失敗しました');
+        log_("ブックマーク", "ブックマークの削除に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -748,7 +748,7 @@ function reorderBookmarks(_clientEmail, newOrder) {
     try {
         getActiveEmail_();
         if (!Array.isArray(newOrder)) {
-            throw userError_('並び順の形式が不正です');
+            throw userError_("並び順の形式が不正です");
         }
         return withUserLock_(() => {
             const bookmarks = readBookmarks_();
@@ -769,12 +769,12 @@ function reorderBookmarks(_clientEmail, newOrder) {
                 }
             }
             writeBookmarks_(reordered);
-            log_('ブックマーク', 'ブックマークの並び順を更新しました');
+            log_("ブックマーク", "ブックマークの並び順を更新しました");
             return { success: true };
         });
     }
     catch (error) {
-        log_('ブックマーク', 'ブックマークの並び替えに失敗しました');
+        log_("ブックマーク", "ブックマークの並び替えに失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -812,7 +812,7 @@ function getGmailMessages() {
     }
     catch (error) {
         toClientError_(error);
-        log_('メール', 'メールの取得に失敗しました');
+        log_("メール", "メールの取得に失敗しました");
         return [];
     }
 }
@@ -865,7 +865,7 @@ function getCalendarEvents(weekOffset) {
     }
     catch (error) {
         toClientError_(error);
-        log_('カレンダー', 'カレンダーの取得に失敗しました');
+        log_("カレンダー", "カレンダーの取得に失敗しました");
         return [];
     }
 }
@@ -885,14 +885,14 @@ function addCalendarEvent(title, startTime, endTime, description, color, isAllDa
         getActiveEmail_();
         const safeTitle = sanitizeString_(title, 500);
         if (!safeTitle) {
-            throw userError_('タイトルを入力してください');
+            throw userError_("タイトルを入力してください");
         }
         const safeDesc = sanitizeMultilineString_(description, 8000);
         const safeLocation = sanitizeString_(location, 500);
         const start = parseDate_(startTime);
         const end = parseDate_(endTime);
         if (start.getTime() > end.getTime()) {
-            throw userError_('終了日時は開始日時以降を指定してください');
+            throw userError_("終了日時は開始日時以降を指定してください");
         }
         const calendar = getCalendar_();
         const options = { description: safeDesc, location: safeLocation };
@@ -919,14 +919,14 @@ function addCalendarEvent(title, startTime, endTime, description, color, isAllDa
                 }
             }
             catch (_colorErr) {
-                log_('カレンダー', 'カレンダー予定にカラーを設定できませんでした');
+                log_("カレンダー", "カレンダー予定にカラーを設定できませんでした");
             }
         }
-        log_('カレンダー', 'カレンダー予定を追加しました');
+        log_("カレンダー", "カレンダー予定を追加しました");
         return { success: true, id: event.getId() };
     }
     catch (error) {
-        log_('カレンダー', 'カレンダー予定の追加に失敗しました');
+        log_("カレンダー", "カレンダー予定の追加に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -939,21 +939,21 @@ function deleteCalendarEvent(eventId) {
     try {
         getActiveEmail_();
         if (typeof eventId !== 'string' || eventId.length < 1 || eventId.length > 1024) {
-            throw userError_('イベントIDが不正です');
+            throw userError_("イベントIDが不正です");
         }
         const calendar = getCalendar_();
         const event = calendar.getEventById(eventId);
         if (event) {
             event.deleteEvent();
-            log_('カレンダー', 'カレンダー予定を削除しました');
+            log_("カレンダー", "カレンダー予定を削除しました");
             return { success: true };
         }
         else {
-            return { success: false, message: 'イベントが見つかりませんでした' };
+            return { success: false, message: "イベントが見つかりませんでした" };
         }
     }
     catch (error) {
-        log_('カレンダー', 'カレンダー予定の削除に失敗しました');
+        log_("カレンダー", "カレンダー予定の削除に失敗しました");
         return { success: false, message: toClientError_(error) };
     }
 }
@@ -973,23 +973,23 @@ function updateCalendarEvent(eventId, title, startTime, endTime, description, co
     try {
         getActiveEmail_();
         if (typeof eventId !== 'string' || eventId.length < 1 || eventId.length > 1024) {
-            throw userError_('イベントIDが不正です');
+            throw userError_("イベントIDが不正です");
         }
         const safeTitle = sanitizeString_(title, 500);
         if (!safeTitle) {
-            throw userError_('タイトルを入力してください');
+            throw userError_("タイトルを入力してください");
         }
         const safeDesc = sanitizeMultilineString_(description, 8000);
         const safeLocation = sanitizeString_(location, 500);
         const start = parseDate_(startTime);
         const end = parseDate_(endTime);
         if (start.getTime() > end.getTime()) {
-            throw userError_('終了日時は開始日時以降を指定してください');
+            throw userError_("終了日時は開始日時以降を指定してください");
         }
         const calendar = getCalendar_();
         const event = calendar.getEventById(eventId);
         if (!event) {
-            return { success: false, message: 'イベントが見つかりませんでした' };
+            return { success: false, message: "イベントが見つかりませんでした" };
         }
         event.setTitle(safeTitle);
         event.setDescription(safeDesc);
@@ -1016,14 +1016,14 @@ function updateCalendarEvent(eventId, title, startTime, endTime, description, co
                 }
             }
             catch (_colorErr) {
-                log_('カレンダー', 'カレンダー予定にカラーを設定できませんでした');
+                log_("カレンダー", "カレンダー予定にカラーを設定できませんでした");
             }
         }
-        log_('カレンダー', 'カレンダー予定を更新しました');
+        log_("カレンダー", "カレンダー予定を更新しました");
         return { success: true };
     }
     catch (error) {
-        log_('カレンダー', 'カレンダー予定の更新に失敗しました');
+        log_("カレンダー", "カレンダー予定の更新に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1085,7 +1085,7 @@ function getTasks() {
         return result;
     }
     catch (error) {
-        log_('タスク', 'タスクリストの取得に失敗しました');
+        log_("タスク", "タスクリストの取得に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1100,10 +1100,10 @@ function getTasks() {
 function addTask(taskListId, title, notes, dueDate) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskListId, "タスクリストID");
         const safeTitle = sanitizeString_(title, 1024);
         if (!safeTitle) {
-            throw userError_('タスク名を入力してください');
+            throw userError_("タスク名を入力してください");
         }
         const safeNotes = sanitizeMultilineString_(notes, 8192);
         const newTask = {
@@ -1114,11 +1114,11 @@ function addTask(taskListId, title, notes, dueDate) {
             newTask.due = parseDate_(dueDate).toISOString();
         }
         const task = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.insert(newTask, taskListId);
-        log_('タスク', '新しいタスクを追加しました');
+        log_("タスク", "新しいタスクを追加しました");
         return { success: true, id: task === null || task === void 0 ? void 0 : task.id };
     }
     catch (error) {
-        log_('タスク', 'タスクの追加に失敗しました');
+        log_("タスク", "タスクの追加に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1131,14 +1131,14 @@ function addTask(taskListId, title, notes, dueDate) {
 function deleteTask(taskListId, taskId) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
-        assertId_(taskId, 'タスクID');
+        assertId_(taskListId, "タスクリストID");
+        assertId_(taskId, "タスクID");
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.remove(taskListId, taskId);
-        log_('タスク', 'タスクを削除しました');
+        log_("タスク", "タスクを削除しました");
         return { success: true };
     }
     catch (error) {
-        log_('タスク', 'タスクの削除に失敗しました');
+        log_("タスク", "タスクの削除に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1151,19 +1151,19 @@ function deleteTask(taskListId, taskId) {
 function completeTask(taskListId, taskId) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
-        assertId_(taskId, 'タスクID');
+        assertId_(taskListId, "タスクリストID");
+        assertId_(taskId, "タスクID");
         const task = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.get(taskListId, taskId);
         if (!task) {
-            return { success: false, error: 'タスクが見つかりませんでした' };
+            return { success: false, error: "タスクが見つかりませんでした" };
         }
         task.status = 'completed';
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.patch(task, taskListId, taskId);
-        log_('タスク', 'タスクを完了しました');
+        log_("タスク", "タスクを完了しました");
         return { success: true };
     }
     catch (error) {
-        log_('タスク', 'タスクの完了に失敗しました');
+        log_("タスク", "タスクの完了に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1180,17 +1180,17 @@ function completeTask(taskListId, taskId) {
 function updateTask(taskListId, taskId, title, notes, dueDate, newTaskListId) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
-        assertId_(taskId, 'タスクID');
+        assertId_(taskListId, "タスクリストID");
+        assertId_(taskId, "タスクID");
         let targetListId = taskListId;
         if (newTaskListId !== undefined && newTaskListId !== null && newTaskListId !== '') {
-            assertId_(newTaskListId, '移動先タスクリストID');
+            assertId_(newTaskListId, "移動先タスクリストID");
             targetListId = newTaskListId;
         }
         if (targetListId !== taskListId) {
             const originalTask = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.get(taskListId, taskId);
             if (!originalTask) {
-                return { success: false, error: 'タスクが見つかりませんでした' };
+                return { success: false, error: "タスクが見つかりませんでした" };
             }
             const safeTitle = title !== undefined ? sanitizeString_(title, 1024) : (originalTask.title || '');
             const safeNotes = notes !== undefined ? sanitizeMultilineString_(notes, 8192) : (originalTask.notes || '');
@@ -1207,10 +1207,10 @@ function updateTask(taskListId, taskId, title, notes, dueDate, newTaskListId) {
             }
             const inserted = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.insert(newTask, targetListId);
             if (!(inserted === null || inserted === void 0 ? void 0 : inserted.id)) {
-                return { success: false, error: 'タスクの移動に失敗しました' };
+                return { success: false, error: "タスクの移動に失敗しました" };
             }
             Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.remove(taskListId, taskId);
-            log_('タスク', 'タスクを更新・移動しました');
+            log_("タスク", "タスクを更新・移動しました");
             return { success: true, id: inserted.id };
         }
         else {
@@ -1224,12 +1224,12 @@ function updateTask(taskListId, taskId, title, notes, dueDate, newTaskListId) {
                     : null
             };
             const updated = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasks.patch(taskPatch, taskListId, taskId);
-            log_('タスク', 'タスクを更新しました');
+            log_("タスク", "タスクを更新しました");
             return { success: true, id: updated === null || updated === void 0 ? void 0 : updated.id };
         }
     }
     catch (error) {
-        log_('タスク', 'タスクの更新に失敗しました');
+        log_("タスク", "タスクの更新に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1243,14 +1243,14 @@ function addTaskList(title) {
         getActiveEmail_();
         const trimmed = sanitizeString_(title, 100);
         if (!trimmed) {
-            return { success: false, error: 'リスト名を入力してください' };
+            return { success: false, error: "リスト名を入力してください" };
         }
         const created = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.insert({ title: trimmed });
-        log_('タスク', 'タスクリストを作成しました');
+        log_("タスク", "タスクリストを作成しました");
         return { success: true, id: created === null || created === void 0 ? void 0 : created.id };
     }
     catch (error) {
-        log_('タスク', 'タスクリストの作成に失敗しました');
+        log_("タスク", "タスクリストの作成に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1263,17 +1263,17 @@ function addTaskList(title) {
 function updateTaskList(taskListId, title) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskListId, "タスクリストID");
         const trimmed = sanitizeString_(title, 100);
         if (!trimmed) {
-            return { success: false, error: 'リスト名を入力してください' };
+            return { success: false, error: "リスト名を入力してください" };
         }
         const updated = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.patch({ title: trimmed }, taskListId);
-        log_('タスク', 'タスクリストの名前を変更しました');
+        log_("タスク", "タスクリストの名前を変更しました");
         return { success: true, id: updated === null || updated === void 0 ? void 0 : updated.id };
     }
     catch (error) {
-        log_('タスク', 'タスクリストの名前変更に失敗しました');
+        log_("タスク", "タスクリストの名前変更に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1285,17 +1285,17 @@ function updateTaskList(taskListId, title) {
 function deleteTaskList(taskListId) {
     try {
         getActiveEmail_();
-        assertId_(taskListId, 'タスクリストID');
+        assertId_(taskListId, "タスクリストID");
         const defaultList = Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.get('@default');
         if ((defaultList === null || defaultList === void 0 ? void 0 : defaultList.id) && defaultList.id === taskListId) {
-            return { success: false, error: 'デフォルトのタスクリストは削除できません' };
+            return { success: false, error: "デフォルトのタスクリストは削除できません" };
         }
         Tasks === null || Tasks === void 0 ? void 0 : Tasks.Tasklists.remove(taskListId);
-        log_('タスク', 'タスクリストを削除しました');
+        log_("タスク", "タスクリストを削除しました");
         return { success: true };
     }
     catch (error) {
-        log_('タスク', 'タスクリストの削除に失敗しました');
+        log_("タスク", "タスクリストの削除に失敗しました");
         return { success: false, error: toClientError_(error) };
     }
 }
@@ -1317,20 +1317,20 @@ function saveQRCodeToDrive(_clientEmail, base64Data, _fileName, mimeType) {
     try {
         const email = getActiveEmail_();
         if (typeof mimeType !== 'string' || !Object.prototype.hasOwnProperty.call(QR_MIME_EXT, mimeType)) {
-            throw userError_('許可されていないファイル形式です');
+            throw userError_("許可されていないファイル形式です");
         }
         const ext = QR_MIME_EXT[mimeType];
         if (typeof base64Data !== 'string' ||
             base64Data.length === 0 ||
             base64Data.length > QR_MAX_BASE64_LEN ||
             !/^[A-Za-z0-9+/]+={0,2}$/.test(base64Data)) {
-            throw userError_('画像データが不正です');
+            throw userError_("画像データが不正です");
         }
         const decoded = Utilities.base64Decode(base64Data);
         if (mimeType === 'image/svg+xml') {
             const svgText = Utilities.newBlob(decoded).getDataAsString();
             if (/<script|\son[a-z]+\s*=|javascript:/i.test(svgText)) {
-                throw userError_('不正なSVGデータです');
+                throw userError_("不正なSVGデータです");
             }
         }
         const safeFileName = 'qr_' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss') + ext;
@@ -1338,8 +1338,8 @@ function saveQRCodeToDrive(_clientEmail, base64Data, _fileName, mimeType) {
             const folder = getOrCreateQrFolder_(email);
             const blob = Utilities.newBlob(decoded, mimeType, safeFileName);
             const file = folder.createFile(blob);
-            file.setDescription('マイポータルから生成されたQRコード');
-            log_('QRコード', 'QRコードをGoogle Driveに保存しました');
+            file.setDescription("マイポータルから生成されたQRコード");
+            log_("QRコード", "QRコードをGoogle Driveに保存しました");
             return {
                 success: true,
                 url: file.getUrl(),
@@ -1348,7 +1348,7 @@ function saveQRCodeToDrive(_clientEmail, base64Data, _fileName, mimeType) {
         });
     }
     catch (error) {
-        log_('QRコード', 'QRコードの保存に失敗しました');
+        log_("QRコード", "QRコードの保存に失敗しました");
         return {
             success: false,
             error: toClientError_(error)
