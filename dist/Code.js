@@ -17,7 +17,7 @@
  * 3. ユーザー設定管理 (UserProperties によるユーザー完全分離)
  * 4. ブックマーク管理 (チャンク分割保存・CRUD処理・ドラッグ＆ドロップ並び替え)
  * 5. Gmail 連携 (受信トレイの最新メール一覧取得・プレビュー)
- * 6. Google カレンダー連携 (週単位の予定取得、終日・時間指定予定の追加/編集/削除)
+ * 6. Google カレンダー連携 (週単位の予定取得〔登録カレンダーID含む〕、終日・時間指定予定の追加/編集/削除、表示カレンダーID管理)
  * 7. Google Tasks 連携 (タスク一覧取得、完了チェック、タスクの追加/編集/削除/リスト間移動、タスクリスト管理)
  * 8. QRコード Drive 保存 (生成したQRコード画像の本人マイドライブへの保存)
  *
@@ -26,6 +26,7 @@
  * - bookmarks_count : ブックマーク保存チャンク数（文字列）
  * - bookmarks_0..N  : ブックマーク配列の分割JSON（1チャンク最大8000バイト、合計最大400KB / 500件）
  * - qrFolderId      : QRコード保存先フォルダID（本人所有フォルダ）
+ * - calendarIds     : 追加表示するカレンダーIDの配列 JSON（最大10件）
  * ==========================================================================
  */
 /* ==========================================================================
@@ -36,6 +37,9 @@ const PROP_SETTINGS = 'settings';
 const PROP_BM_COUNT = 'bookmarks_count';
 const PROP_BM_PREFIX = 'bookmarks_';
 const PROP_QR_FOLDER = 'qrFolderId';
+const PROP_CALENDAR_IDS = 'calendarIds';
+const MAX_CALENDAR_IDS = 10;
+const MAX_CALENDAR_ID_LEN = 256;
 const CHUNK_MAX_BYTES = 8000; // UserProperties の1値あたりの上限(9KB)に対する安全マージン
 const BOOKMARKS_MAX_TOTAL_BYTES = 400000; // UserProperties 全体の上限(500KB)に対する安全マージン
 const MAX_BOOKMARKS = 500;
@@ -438,6 +442,102 @@ function getCalendar_() {
     return CalendarApp.getDefaultCalendar();
 }
 /**
+ * カレンダーID文字列を検証・正規化する
+ * - 制御文字除去・前後空白トリム・URLエンコードされた `%` のデコードを行う
+ * @param {unknown} value - 検証対象のカレンダーID
+ * @returns {string} 正規化済みカレンダーID（不正な場合は空文字）
+ */
+function sanitizeCalendarId_(value) {
+    if (typeof value !== 'string')
+        return '';
+    let cleaned = value.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    if (!cleaned)
+        return '';
+    if (cleaned.indexOf('%') !== -1) {
+        try {
+            cleaned = decodeURIComponent(cleaned).replace(/[\u0000-\u001F\u007F]/g, '').trim();
+        }
+        catch (_e) {
+            return '';
+        }
+    }
+    if (!/^[A-Za-z0-9_\-.#+@]{1,256}$/.test(cleaned)) {
+        return '';
+    }
+    return cleaned;
+}
+/**
+ * UserProperties に保存された追加表示カレンダーID一覧を読み出す
+ * @returns {string[]} 正規化・重複排除済みカレンダーID配列（最大 MAX_CALENDAR_IDS 件）
+ */
+function readCalendarIds_() {
+    const raw = readJson_(PROP_CALENDAR_IDS, []);
+    if (!Array.isArray(raw))
+        return [];
+    const seen = new Set();
+    const result = [];
+    for (let i = 0; i < raw.length; i++) {
+        const cleaned = sanitizeCalendarId_(raw[i]);
+        if (!cleaned)
+            continue;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        result.push(cleaned);
+        if (result.length >= MAX_CALENDAR_IDS)
+            break;
+    }
+    return result;
+}
+/**
+ * 追加表示カレンダーID一覧を UserProperties に保存する
+ * @param {string[]} ids - 保存するカレンダーID配列
+ */
+function writeCalendarIds_(ids) {
+    props_().setProperty(PROP_CALENDAR_IDS, JSON.stringify(ids));
+}
+/**
+ * カレンダーカラー文字列を `#RRGGBB` 形式か検証する
+ * @param {unknown} c - 検証対象のカラー文字列
+ * @returns {string} 有効な `#RRGGBB` 文字列、または空文字
+ */
+function sanitizeHexColor_(c) {
+    if (typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c)) {
+        return c;
+    }
+    return '';
+}
+/**
+ * カレンダーIDからカレンダーを安全に取得する（失敗・未購読時は null）
+ * @param {string} id - カレンダーID
+ * @returns {GoogleAppsScript.Calendar.Calendar | null} カレンダーまたは null
+ */
+function getCalendarByIdSafe_(id) {
+    try {
+        return CalendarApp.getCalendarById(id) || null;
+    }
+    catch (_e) {
+        return null;
+    }
+}
+/**
+ * Google カレンダーオブジェクトをクライアント返却用 CalendarSource に変換する
+ * @param {GoogleAppsScript.Calendar.Calendar} cal - 対象カレンダー
+ * @param {boolean} isDefault - デフォルトカレンダーかどうか
+ * @returns {CalendarSource} カレンダー情報
+ */
+function toCalendarSource_(cal, isDefault) {
+    const id = cal.getId();
+    return {
+        id: id,
+        name: sanitizeString_(cal.getName(), 200) || id,
+        color: sanitizeHexColor_(cal.getColor()),
+        isDefault: isDefault,
+        accessible: true
+    };
+}
+/**
  * フォルダが本人の所有かつゴミ箱外であるかを判定する
  * @param {GoogleAppsScript.Drive.Folder} folder - 対象フォルダ
  * @param {string} email - 実行ユーザーのメールアドレス
@@ -820,15 +920,69 @@ function getGmailMessages() {
  * 5. Google カレンダー連携機能
  * ========================================================================== */
 /**
- * 指定週 (7日間) のGoogleカレンダーイベントを取得する
+ * 表示対象のカレンダー一覧（メイン + 登録済みカレンダーID）を取得する
+ * @returns {Object} { success: boolean, calendars: CalendarSource[], error?: string }
+ */
+function getCalendarSources() {
+    try {
+        getActiveEmail_();
+        const calendars = [];
+        const defaultCal = getCalendar_();
+        const defaultIdLower = defaultCal ? defaultCal.getId().toLowerCase() : '';
+        if (defaultCal) {
+            calendars.push(toCalendarSource_(defaultCal, true));
+        }
+        const extraIds = readCalendarIds_();
+        for (const id of extraIds) {
+            if (defaultIdLower && id.toLowerCase() === defaultIdLower)
+                continue;
+            const cal = getCalendarByIdSafe_(id);
+            if (cal) {
+                calendars.push(toCalendarSource_(cal, false));
+            }
+            else {
+                calendars.push({
+                    id: id,
+                    name: id,
+                    color: '',
+                    isDefault: false,
+                    accessible: false
+                });
+            }
+        }
+        return { success: true, calendars: calendars };
+    }
+    catch (error) {
+        log_("カレンダー", "カレンダー一覧の取得に失敗しました");
+        return { success: false, calendars: [], error: toClientError_(error) };
+    }
+}
+/**
+ * 指定週 (7日間) のGoogleカレンダーイベントを取得する（メイン + 登録済みカレンダーID）
  * @param {unknown} weekOffset - 今週を基準とした週オフセット (0:今週, -1:前週, 1:次週)
- * @returns {Array<Object>} イベントオブジェクト配列
+ * @returns {Array<Object>} イベントオブジェクト配列（各要素に calendarId, calendarName, calendarColor, isDefaultCalendar, readOnly を含む）
  */
 function getCalendarEvents(weekOffset) {
     try {
         getActiveEmail_();
-        const calendar = getCalendar_();
-        if (!calendar)
+        const defaultCal = getCalendar_();
+        const defaultIdLower = defaultCal ? defaultCal.getId().toLowerCase() : '';
+        const sources = [];
+        if (defaultCal) {
+            sources.push({ cal: defaultCal, isDefault: true });
+        }
+        const extraIds = readCalendarIds_();
+        for (const id of extraIds) {
+            if (defaultIdLower && id.toLowerCase() === defaultIdLower)
+                continue;
+            const cal = getCalendarByIdSafe_(id);
+            if (!cal) {
+                log_("カレンダー", "登録済みカレンダーにアクセスできませんでした");
+                continue;
+            }
+            sources.push({ cal: cal, isDefault: false });
+        }
+        if (sources.length === 0)
             return [];
         const num = Number(weekOffset);
         const offset = Number.isFinite(num) ? Math.max(-520, Math.min(520, Math.trunc(num))) : 0;
@@ -836,30 +990,55 @@ function getCalendarEvents(weekOffset) {
         startDate.setHours(0, 0, 0, 0);
         startDate.setDate(startDate.getDate() + (offset * 7));
         const endDate = new Date(startDate.getTime() + (7 * 24 * 60 * 60 * 1000));
-        const events = calendar.getEvents(startDate, endDate);
         const result = [];
-        if (!events || events.length === 0) {
-            return [];
-        }
-        for (const event of events) {
-            const isAllDay = event.isAllDayEvent();
-            const startTimeISO = event.getStartTime().toISOString();
-            let endTimeISO = event.getEndTime().toISOString();
-            // 終日イベントの endTime は翌日 00:00:00 (exclusive) のため 1 秒減算して補正
-            if (isAllDay) {
-                const adjustedEnd = new Date(event.getEndTime().getTime() - 1000);
-                endTimeISO = adjustedEnd.toISOString();
+        const seen = new Set();
+        for (const source of sources) {
+            let calendarId = '';
+            let calendarName = '';
+            let calendarColor = '';
+            let events = [];
+            try {
+                calendarId = source.cal.getId();
+                calendarName = sanitizeString_(source.cal.getName(), 200) || calendarId;
+                calendarColor = sanitizeHexColor_(source.cal.getColor());
+                events = source.cal.getEvents(startDate, endDate);
             }
-            result.push({
-                id: event.getId(),
-                title: event.getTitle(),
-                startTime: startTimeISO,
-                endTime: endTimeISO,
-                description: event.getDescription() || '',
-                location: event.getLocation() || '',
-                isAllDay: isAllDay,
-                color: event.getColor() || ''
-            });
+            catch (calErr) {
+                console.error(calErr);
+                log_("カレンダー", "カレンダーの予定取得に失敗しました");
+                continue;
+            }
+            if (!events || events.length === 0)
+                continue;
+            for (const event of events) {
+                const isAllDay = event.isAllDayEvent();
+                const startTimeISO = event.getStartTime().toISOString();
+                const dedupeKey = `${event.getId()}|${startTimeISO}`;
+                if (seen.has(dedupeKey))
+                    continue;
+                seen.add(dedupeKey);
+                let endTimeISO = event.getEndTime().toISOString();
+                // 終日イベントの endTime は翌日 00:00:00 (exclusive) のため 1 秒減算して補正
+                if (isAllDay) {
+                    const adjustedEnd = new Date(event.getEndTime().getTime() - 1000);
+                    endTimeISO = adjustedEnd.toISOString();
+                }
+                result.push({
+                    id: event.getId(),
+                    title: event.getTitle(),
+                    startTime: startTimeISO,
+                    endTime: endTimeISO,
+                    description: event.getDescription() || '',
+                    location: event.getLocation() || '',
+                    isAllDay: isAllDay,
+                    color: event.getColor() || '',
+                    calendarId: calendarId,
+                    calendarName: calendarName,
+                    calendarColor: calendarColor,
+                    isDefaultCalendar: source.isDefault,
+                    readOnly: !source.isDefault
+                });
+            }
         }
         return result;
     }
@@ -867,6 +1046,83 @@ function getCalendarEvents(weekOffset) {
         toClientError_(error);
         log_("カレンダー", "カレンダーの取得に失敗しました");
         return [];
+    }
+}
+/**
+ * 表示対象のカレンダーIDを追加登録する
+ * @param {unknown} calendarId - 登録するカレンダーID
+ * @returns {Object} { success: boolean, calendar?: CalendarSource, error?: string }
+ */
+function addCalendarId(calendarId) {
+    try {
+        getActiveEmail_();
+        const id = sanitizeCalendarId_(calendarId);
+        if (!id) {
+            throw userError_("カレンダーIDの形式が不正です");
+        }
+        const defaultCal = getCalendar_();
+        if (defaultCal && id.toLowerCase() === defaultCal.getId().toLowerCase()) {
+            throw userError_("メインカレンダーは既に表示されています");
+        }
+        const cal = getCalendarByIdSafe_(id);
+        if (!cal) {
+            throw userError_("カレンダーが見つからないか、アクセス権限がありません。Googleカレンダー側で対象のカレンダーを追加（購読）してから再度お試しください");
+        }
+        return withUserLock_(() => {
+            const ids = readCalendarIds_();
+            const canonical = sanitizeCalendarId_(cal.getId()) || id;
+            const idLower = id.toLowerCase();
+            const canonicalLower = canonical.toLowerCase();
+            if (ids.some((existing) => {
+                const exLower = existing.toLowerCase();
+                return exLower === idLower || exLower === canonicalLower;
+            })) {
+                throw userError_("このカレンダーは既に登録されています");
+            }
+            if (ids.length >= MAX_CALENDAR_IDS) {
+                throw userError_(`カレンダーは最大${MAX_CALENDAR_IDS}件まで登録できます`);
+            }
+            ids.push(canonical);
+            writeCalendarIds_(ids);
+            log_("カレンダー", "表示カレンダーを追加しました");
+            return { success: true, calendar: toCalendarSource_(cal, false) };
+        });
+    }
+    catch (error) {
+        log_("カレンダー", "表示カレンダーの追加に失敗しました");
+        return { success: false, error: toClientError_(error) };
+    }
+}
+/**
+ * 登録済みの追加カレンダーIDを削除する
+ * @param {unknown} calendarId - 削除するカレンダーID
+ * @returns {Object} { success: boolean, error?: string }
+ */
+function removeCalendarId(calendarId) {
+    try {
+        getActiveEmail_();
+        if (typeof calendarId !== 'string') {
+            throw userError_("カレンダーIDの形式が不正です");
+        }
+        const target = calendarId.trim();
+        if (target.length < 1 || target.length > MAX_CALENDAR_ID_LEN) {
+            throw userError_("カレンダーIDの形式が不正です");
+        }
+        return withUserLock_(() => {
+            const ids = readCalendarIds_();
+            const targetLower = target.toLowerCase();
+            const filtered = ids.filter((existing) => existing.toLowerCase() !== targetLower);
+            if (filtered.length === ids.length) {
+                return { success: false, error: "登録されていないカレンダーです" };
+            }
+            writeCalendarIds_(filtered);
+            log_("カレンダー", "表示カレンダーを削除しました");
+            return { success: true };
+        });
+    }
+    catch (error) {
+        log_("カレンダー", "表示カレンダーの削除に失敗しました");
+        return { success: false, error: toClientError_(error) };
     }
 }
 /**

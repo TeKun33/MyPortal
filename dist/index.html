@@ -1085,6 +1085,69 @@
       color: rgba(255, 255, 255, 0.9);
     }
 
+    .event-calendar-name {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+      margin-top: 0.2rem;
+      line-height: 1.3;
+      min-width: 0;
+    }
+
+    .event-calendar-name .material-symbols-rounded {
+      font-size: 0.8rem;
+      flex-shrink: 0;
+    }
+
+    .event-calendar-name span:last-child {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-chip.all-day .event-calendar-name {
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .calendar-legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: var(--transition);
+      max-width: 220px;
+    }
+
+    .calendar-legend-chip .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .calendar-legend-chip .legend-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .calendar-legend-chip.is-hidden {
+      opacity: 0.45;
+    }
+
+    .calendar-legend-chip.is-hidden .legend-label {
+      text-decoration: line-through;
+    }
+
     .event-actions {
       z-index: 2;
       pointer-events: none;
@@ -2368,7 +2431,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.8</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.1.9</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2551,7 +2614,7 @@
               <span class="week-period-label text-xs sm:text-sm font-semibold mx-1 sm:mx-2 whitespace-nowrap"
                 id="week-period-label"></span>
             </div>
-            <div class="flex items-center gap-2 ml-auto sm:ml-0">
+            <div class="flex flex-wrap items-center justify-end gap-2 ml-auto sm:ml-0">
               <span id="calendar-loading-badge"
                 class="hidden text-xs font-medium flex items-center gap-1.5 py-1 px-2.5 rounded-full"
                 style="background: rgba(var(--primary-rgb), 0.1); color: var(--primary); border: 1px solid rgba(var(--primary-rgb), 0.2);">
@@ -2562,6 +2625,11 @@
                 class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer"
                 id="btn-refresh-calendar" onclick="loadEvents()" title="カレンダーを更新">
                 <span class="material-symbols-rounded text-lg sm:text-xl" id="icon-refresh-calendar">refresh</span>
+              </button>
+              <button
+                class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
+                id="btn-manage-calendars" onclick="showCalendarManageModal()" title="表示するカレンダーを管理（カレンダーIDの追加・削除）">
+                <span class="material-symbols-rounded text-base sm:text-lg">edit_calendar</span> カレンダー管理
               </button>
               <button
                 class="add-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
@@ -2659,6 +2727,7 @@
         </div>
         <!-- [タブパネル 2] Google カレンダー (週表示 & 予定追加/編集) -->
         <div class="tab-panel" id="panel-calendar">
+          <div id="calendar-legend" class="hidden flex flex-wrap items-center gap-2 mb-3"></div>
           <div class="calendar-view flex gap-2 overflow-x-auto pb-2 min-h-[300px]" id="calendar-container"></div>
         </div>
         <!-- [タブパネル 3] Google Tasks (タスク一覧 & 完了トグル) -->
@@ -2764,7 +2833,7 @@
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
     <div>
-      © 2026 マイポータル (v1.1.4) by TeKun33.
+      © 2026 マイポータル (v1.1.9) by TeKun33.
     </div>
   </footer>
 
@@ -4149,6 +4218,9 @@
       bookmarks: [],
       emails: [],
       events: [],
+      calendarSources: [],
+      calendarSourcesLoaded: false,
+      hiddenCalendarIds: [],
       taskLists: [],
       weekOffset: 0,
       activeBookmarkCategory: null
@@ -4172,9 +4244,14 @@
         { id: '1', senderName: 'Taro Yamada', subject: '明日の会議について', snippet: '明日の会議の資料を添付します...', date: new Date().toISOString(), isUnread: true, permalink: '#' },
         { id: '2', senderName: 'GitHub', subject: 'New alert', snippet: 'Dependabot found 1 vulnerability...', date: new Date(Date.now() - 3600000).toISOString(), isUnread: false, permalink: '#' }
       ],
+      calendarSources: [
+        { id: 'example@gmail.com', name: 'example@gmail.com', color: '#039be5', isDefault: true, accessible: true },
+        { id: 'ja.japanese#holiday@group.v.calendar.google.com', name: '日本の祝日', color: '#0b8043', isDefault: false, accessible: true }
+      ],
       events: [
-        { id: '1', title: '朝会', startTime: new Date().toISOString(), endTime: new Date(Date.now() + 3600000).toISOString(), isAllDay: false },
-        { id: '2', title: '休暇', startTime: new Date().toISOString(), endTime: new Date().toISOString(), isAllDay: true }
+        { id: '1', title: '朝会', startTime: new Date().toISOString(), endTime: new Date(Date.now() + 3600000).toISOString(), isAllDay: false, calendarId: 'example@gmail.com', calendarName: 'example@gmail.com', calendarColor: '#039be5', isDefaultCalendar: true, readOnly: false },
+        { id: '2', title: '休暇', startTime: new Date().toISOString(), endTime: new Date().toISOString(), isAllDay: true, calendarId: 'example@gmail.com', calendarName: 'example@gmail.com', calendarColor: '#039be5', isDefaultCalendar: true, readOnly: false },
+        { id: '3', title: '祝日サンプル', startTime: new Date().toISOString(), endTime: new Date().toISOString(), isAllDay: true, color: '', description: '追加カレンダーの予定（閲覧専用）', calendarId: 'ja.japanese#holiday@group.v.calendar.google.com', calendarName: '日本の祝日', calendarColor: '#0b8043', isDefaultCalendar: false, readOnly: true }
       ],
       taskLists: [
         {
@@ -4252,7 +4329,34 @@
             }
             else if (functionName === 'getBookmarks') resolve(mockData.bookmarks);
             else if (functionName === 'getGmailMessages' || functionName === 'getEmails') resolve(mockData.emails);
-            else if (functionName === 'getCalendarEvents' || functionName === 'getEvents') resolve(mockData.events);
+            else if (functionName === 'getCalendarEvents' || functionName === 'getEvents') {
+              resolve(mockData.events.filter(e => !e.calendarId || mockData.calendarSources.some(c => c.id === e.calendarId)));
+            }
+            else if (functionName === 'getCalendarSources') {
+              resolve({ success: true, calendars: mockData.calendarSources });
+            }
+            else if (functionName === 'addCalendarId') {
+              const rawId = String(args[0] || '').trim();
+              if (!rawId) {
+                resolve({ success: false, error: 'カレンダーIDの形式が不正です' });
+              } else if (mockData.calendarSources.some(c => c.id.toLowerCase() === rawId.toLowerCase())) {
+                resolve({ success: false, error: 'このカレンダーは既に登録されています' });
+              } else {
+                const newCal = { id: rawId, name: rawId, color: '#8e24aa', isDefault: false, accessible: true };
+                mockData.calendarSources.push(newCal);
+                resolve({ success: true, calendar: newCal });
+              }
+            }
+            else if (functionName === 'removeCalendarId') {
+              const targetId = String(args[0] || '').trim().toLowerCase();
+              const before = mockData.calendarSources.length;
+              mockData.calendarSources = mockData.calendarSources.filter(c => c.isDefault || c.id.toLowerCase() !== targetId);
+              if (mockData.calendarSources.length === before) {
+                resolve({ success: false, error: '登録されていないカレンダーです' });
+              } else {
+                resolve({ success: true });
+              }
+            }
             else if (functionName === 'getTasks') resolve(mockData.taskLists);
             else if (functionName === 'addTask') {
               const taskListId = args[0];
@@ -5414,6 +5518,36 @@
        9. Google カレンダー連携機能 (Calendar Events & Modal)
        ========================================================================== */
     /**
+     * CSSカラー値を `#RRGGBB` 形式のみ許可してサニタイズする
+     *
+     * @param {string} c - 検証対象のカラー文字列
+     * @returns {string} 有効な `#RRGGBB` 文字列、または空文字
+     */
+    function sanitizeCssHex(c) {
+      return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : '';
+    }
+
+    /**
+     * 表示対象のカレンダー一覧（メイン + 登録済みカレンダーID）を取得する
+     *
+     * @param {boolean} [force=false] - 取得済みでも強制的に再取得するかどうか
+     */
+    async function loadCalendarSources(force = false) {
+      if (state.calendarSourcesLoaded && !force) return;
+      try {
+        const res = await callServer('getCalendarSources');
+        if (res && res.success && Array.isArray(res.calendars)) {
+          state.calendarSources = res.calendars;
+          state.calendarSourcesLoaded = true;
+          const validIds = new Set(res.calendars.map(c => c.id));
+          state.hiddenCalendarIds = (state.hiddenCalendarIds || []).filter(id => validIds.has(id));
+        }
+      } catch (err) {
+        console.warn('getCalendarSources failed:', err);
+      }
+    }
+
+    /**
      * Googleカレンダーから指定週の予定一覧を取得し、描画を更新する
      */
     async function loadEvents() {
@@ -5437,8 +5571,12 @@
       container.innerHTML = `<div class="skeleton skeleton-card" style="grid-column: 1 / -1; height: 250px;"></div>`;
       try {
         const offset = state.weekOffset || 0;
-        state.events = await callServer('getCalendarEvents', offset);
-        if (!Array.isArray(state.events)) state.events = [];
+        const [events] = await Promise.all([
+          callServer('getCalendarEvents', offset),
+          loadCalendarSources()
+        ]);
+        state.events = Array.isArray(events) ? events : [];
+        state.events.forEach((e, i) => { e.uid = i; });
         renderEvents();
       } catch (err) {
         state.events = [];
@@ -5463,6 +5601,59 @@
           loadingBadge.classList.add('hidden');
         }
       }
+    }
+
+    /**
+     * アクセス可能な複数カレンダーの凡例（表示/非表示切替チップ）を描画する
+     */
+    function renderCalendarLegend() {
+      const legendEl = document.getElementById('calendar-legend');
+      if (!legendEl) return;
+
+      const accessibleSources = (state.calendarSources || []).filter(c => c.accessible !== false);
+      if (accessibleSources.length < 2) {
+        legendEl.classList.add('hidden');
+        legendEl.innerHTML = '';
+        return;
+      }
+
+      legendEl.classList.remove('hidden');
+      legendEl.innerHTML = accessibleSources.map((c, idx) => {
+        const isHidden = (state.hiddenCalendarIds || []).includes(c.id);
+        const dotColor = sanitizeCssHex(c.color) || 'var(--primary)';
+        const label = c.isDefault ? `${c.name}（メイン）` : c.name;
+        return `
+          <button type="button"
+            class="calendar-legend-chip ${isHidden ? 'is-hidden' : ''}"
+            onclick="toggleCalendarVisibility(${idx})"
+            title="${escapeHtml(label)}（クリックで表示/非表示）">
+            <span class="legend-dot" style="background: ${dotColor};"></span>
+            <span class="legend-label">${escapeHtml(label)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 凡例クリックで指定カレンダーの表示/非表示を切り替える
+     *
+     * @param {number} idx - アクセス可能なカレンダー配列内のインデックス
+     */
+    function toggleCalendarVisibility(idx) {
+      const accessibleSources = (state.calendarSources || []).filter(c => c.accessible !== false);
+      const target = accessibleSources[idx];
+      if (!target) return;
+
+      if (!Array.isArray(state.hiddenCalendarIds)) {
+        state.hiddenCalendarIds = [];
+      }
+      const existingIdx = state.hiddenCalendarIds.indexOf(target.id);
+      if (existingIdx !== -1) {
+        state.hiddenCalendarIds.splice(existingIdx, 1);
+      } else {
+        state.hiddenCalendarIds.push(target.id);
+      }
+      renderEvents();
     }
 
     /**
@@ -5527,6 +5718,7 @@
      * 7日間の週間カレンダーグリッドと予定チップを描画する
      */
     function renderEvents() {
+      renderCalendarLegend();
       const container = document.getElementById('calendar-container');
       container.innerHTML = '';
 
@@ -5546,6 +5738,7 @@
       if (labelEl) labelEl.textContent = periodText;
 
       const days = ['日', '月', '火', '水', '木', '金', '土'];
+      const visibleEvents = (state.events || []).filter(e => !e.calendarId || !(state.hiddenCalendarIds || []).includes(e.calendarId));
 
       for (let i = 0; i < 7; i++) {
         const d = new Date(startDay);
@@ -5559,7 +5752,7 @@
         dayEnd.setHours(23, 59, 59, 999);
 
         // 該当日に重なっているイベントをフィルタリング
-        const dayEvents = (state.events || []).filter(e => {
+        const dayEvents = visibleEvents.filter(e => {
           const eStart = new Date(e.startTime);
           const eEnd = new Date(e.endTime);
           return eStart <= dayEnd && eEnd >= dayStart;
@@ -5570,21 +5763,29 @@
 
         const eventsHtml = [
           ...allDayEvents.map(e => {
-            const hex = eventColorMap[e.color] || 'var(--primary)';
+            const calHex = e.isDefaultCalendar === false ? sanitizeCssHex(e.calendarColor) : '';
+            const hex = eventColorMap[e.color] || calHex || 'var(--primary)';
+            const calNameHtml = (e.isDefaultCalendar === false && e.calendarName)
+              ? `<div class="event-calendar-name" title="${escapeHtml(e.calendarName)}"><span class="material-symbols-rounded">calendar_month</span><span>${escapeHtml(e.calendarName)}</span></div>`
+              : '';
             const locHtml = e.location ? `<div class="event-location" title="${escapeHtml(e.location)}"><span class="material-symbols-rounded">location_on</span><span>${escapeHtml(e.location)}</span></div>` : '';
             const descHtml = e.description ? `<div class="event-desc" title="${escapeHtml(e.description)}">${escapeHtml(e.description)}</div>` : '';
-            return `
-              <div class="event-chip all-day" style="background: ${hex};" onclick="showEditEventModal('${escapeHtml(e.id)}')">
+            const chipClick = e.readOnly ? `showEventDetailModal(${e.uid})` : `showEditEventModal(${e.uid})`;
+            const actionsHtml = e.readOnly ? '' : `
                 <div class="event-actions" onclick="event.stopPropagation()">
-                  <button class="event-action-btn" onclick="event.stopPropagation(); showEditEventModal('${escapeHtml(e.id)}')" title="編集">
+                  <button class="event-action-btn" onclick="event.stopPropagation(); showEditEventModal(${e.uid})" title="編集">
                     <span class="material-symbols-rounded">edit</span>
                   </button>
-                  <button class="event-action-btn" onclick="event.stopPropagation(); deleteEvent('${escapeHtml(e.id)}')" title="削除">
+                  <button class="event-action-btn" onclick="event.stopPropagation(); deleteEvent(${e.uid})" title="削除">
                     <span class="material-symbols-rounded">delete</span>
                   </button>
-                </div>
+                </div>`;
+            return `
+              <div class="event-chip all-day" style="background: ${hex};" onclick="${chipClick}">
+                ${actionsHtml}
                 <div class="event-time">全日</div>
                 <div class="event-title">${escapeHtml(e.title)}</div>
+                ${calNameHtml}
                 ${locHtml}
                 ${descHtml}
               </div>
@@ -5592,23 +5793,31 @@
           }),
           ...timedEvents.map(e => {
             const timeRangeStr = formatEventTimeDisplay(e, d);
-            const hex = eventColorMap[e.color];
+            const calHex = e.isDefaultCalendar === false ? sanitizeCssHex(e.calendarColor) : '';
+            const hex = eventColorMap[e.color] || calHex;
             const chipStyle = hex ? `border-left-color: ${hex}; background: ${hex}18;` : '';
+            const calNameHtml = (e.isDefaultCalendar === false && e.calendarName)
+              ? `<div class="event-calendar-name" title="${escapeHtml(e.calendarName)}"><span class="material-symbols-rounded">calendar_month</span><span>${escapeHtml(e.calendarName)}</span></div>`
+              : '';
             const locHtml = e.location ? `<div class="event-location" title="${escapeHtml(e.location)}"><span class="material-symbols-rounded">location_on</span><span>${escapeHtml(e.location)}</span></div>` : '';
             const descHtml = e.description ? `<div class="event-desc" title="${escapeHtml(e.description)}">${escapeHtml(e.description)}</div>` : '';
-
-            return `
-              <div class="event-chip" style="${chipStyle}" onclick="showEditEventModal('${escapeHtml(e.id)}')">
+            const chipClick = e.readOnly ? `showEventDetailModal(${e.uid})` : `showEditEventModal(${e.uid})`;
+            const actionsHtml = e.readOnly ? '' : `
                 <div class="event-actions" onclick="event.stopPropagation()">
-                  <button class="event-action-btn" onclick="event.stopPropagation(); showEditEventModal('${escapeHtml(e.id)}')" title="編集">
+                  <button class="event-action-btn" onclick="event.stopPropagation(); showEditEventModal(${e.uid})" title="編集">
                     <span class="material-symbols-rounded">edit</span>
                   </button>
-                  <button class="event-action-btn" onclick="event.stopPropagation(); deleteEvent('${escapeHtml(e.id)}')" title="削除">
+                  <button class="event-action-btn" onclick="event.stopPropagation(); deleteEvent(${e.uid})" title="削除">
                     <span class="material-symbols-rounded">delete</span>
                   </button>
-                </div>
+                </div>`;
+
+            return `
+              <div class="event-chip" style="${chipStyle}" onclick="${chipClick}">
+                ${actionsHtml}
                 <div class="event-time">${timeRangeStr}</div>
                 <div class="event-title">${escapeHtml(e.title)}</div>
+                ${calNameHtml}
                 ${locHtml}
                 ${descHtml}
               </div>
@@ -5731,11 +5940,15 @@
     /**
      * 既存のGoogleカレンダー予定の編集モーダルを表示する
      *
-     * @param {string} eventId - 編集対象イベントID
+     * @param {number} uid - loadEvents で付与したイベント連番
      */
-    function showEditEventModal(eventId) {
-      const eventObj = (state.events || []).find(e => e.id === eventId);
+    function showEditEventModal(uid) {
+      const eventObj = (state.events || []).find(e => e.uid === uid);
       if (!eventObj) return;
+      if (eventObj.readOnly) {
+        showEventDetailModal(uid);
+        return;
+      }
       showCalendarEventModal(eventObj, null);
     }
 
@@ -5862,44 +6075,266 @@
     }
 
     /**
+     * イベントの期間表示文字列を生成する
+     *
+     * @param {Object} ev - イベントオブジェクト
+     * @returns {string} フォーマット済み期間文字列
+     */
+    function formatEventPeriodText(ev) {
+      if (!ev) return '';
+      const start = new Date(ev.startTime);
+      const end = new Date(ev.endTime);
+      const fmtDate = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+      const fmtTime = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+      if (isNaN(start.getTime())) return '';
+      const sDate = fmtDate(start);
+      const hasValidEnd = !isNaN(end.getTime());
+      const eDate = hasValidEnd ? fmtDate(end) : sDate;
+      if (ev.isAllDay) {
+        return (hasValidEnd && start.toDateString() !== end.toDateString())
+          ? `${sDate} 〜 ${eDate}（終日）`
+          : `${sDate}（終日）`;
+      }
+      if (hasValidEnd) {
+        return start.toDateString() === end.toDateString()
+          ? `${sDate} ${fmtTime(start)} 〜 ${fmtTime(end)}`
+          : `${sDate} ${fmtTime(start)} 〜 ${eDate} ${fmtTime(end)}`;
+      }
+      return `${sDate} ${fmtTime(start)}`;
+    }
+
+    /**
+     * 閲覧専用イベントの詳細モーダルを表示する
+     *
+     * @param {number} uid - loadEvents で付与したイベント連番
+     */
+    function showEventDetailModal(uid) {
+      const ev = (state.events || []).find(e => e.uid === uid);
+      if (!ev) return;
+
+      const dotColor = sanitizeCssHex(ev.calendarColor) || 'var(--primary)';
+      const periodText = formatEventPeriodText(ev);
+      const rows = [];
+
+      if (ev.calendarName) {
+        rows.push(`
+          <div style="display: flex; align-items: flex-start; gap: 0.6rem;">
+            <span class="material-symbols-rounded" style="font-size: 18px; color: var(--text-secondary); flex-shrink: 0; margin-top: 1px;">calendar_month</span>
+            <div style="display: flex; align-items: center; gap: 0.45rem; min-width: 0;">
+              <span style="width: 10px; height: 10px; border-radius: 50%; background: ${dotColor}; flex-shrink: 0;"></span>
+              <span style="word-break: break-word;">${escapeHtml(ev.calendarName)}</span>
+            </div>
+          </div>
+        `);
+      }
+
+      if (periodText) {
+        rows.push(`
+          <div style="display: flex; align-items: flex-start; gap: 0.6rem;">
+            <span class="material-symbols-rounded" style="font-size: 18px; color: var(--text-secondary); flex-shrink: 0; margin-top: 1px;">schedule</span>
+            <span>${escapeHtml(periodText)}</span>
+          </div>
+        `);
+      }
+
+      if (ev.location) {
+        rows.push(`
+          <div style="display: flex; align-items: flex-start; gap: 0.6rem;">
+            <span class="material-symbols-rounded" style="font-size: 18px; color: var(--text-secondary); flex-shrink: 0; margin-top: 1px;">location_on</span>
+            <span style="word-break: break-word;">${escapeHtml(ev.location)}</span>
+          </div>
+        `);
+      }
+
+      if (ev.description) {
+        rows.push(`
+          <div style="display: flex; align-items: flex-start; gap: 0.6rem;">
+            <span class="material-symbols-rounded" style="font-size: 18px; color: var(--text-secondary); flex-shrink: 0; margin-top: 1px;">notes</span>
+            <div style="white-space: pre-wrap; word-break: break-word;">${escapeHtml(ev.description)}</div>
+          </div>
+        `);
+      }
+
+      const content = `
+        <div class="space-y-3">
+          ${rows.join('')}
+          <p class="text-xs opacity-75 pt-2" style="color: var(--text-secondary); border-top: 1px solid var(--border-color);">
+            このカレンダーの予定はマイポータルでは閲覧のみ可能です。編集は Google カレンダーで行ってください。
+          </p>
+        </div>
+      `;
+
+      showCustomInfoModal(ev.title || '(タイトルなし)', content);
+    }
+
+    let calendarManageBusy = false;
+
+    /**
+     * 表示するカレンダー（カレンダーID）の管理モーダルを表示する
+     */
+    async function showCalendarManageModal() {
+      if (!state.calendarSourcesLoaded) {
+        await loadCalendarSources();
+      }
+      const sources = state.calendarSources || [];
+
+      const listHTML = `
+        <div class="category-manage-container" style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div class="category-add-row" style="display: flex; gap: 0.5rem; align-items: center;">
+            <input type="text" id="manage-new-calendar-input" class="form-input" placeholder="カレンダーID（例: xxxx@group.calendar.google.com）" style="flex: 1; padding: 0.55rem 0.8rem; font-size: 0.875rem; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary);">
+            <button type="button" class="btn btn-primary cursor-pointer" onclick="handleAddCalendarFromModal()" style="padding: 0.55rem 1rem; font-size: 0.875rem; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.25rem;">
+              <span class="material-symbols-rounded" style="font-size: 18px;">add</span> 追加
+            </button>
+          </div>
+
+          <div style="font-size: 0.75rem; color: var(--text-secondary); line-height: 1.5; display: flex; align-items: flex-start; gap: 0.35rem;">
+            <span class="material-symbols-rounded" style="font-size: 15px; color: var(--primary); flex-shrink: 0; margin-top: 2px;">info</span>
+            <span>Googleカレンダーの［設定と共有］→［カレンダーの統合］にある「カレンダーID」を入力してください。事前にGoogleカレンダー側でそのカレンダーを追加（購読）しておく必要があります。最大10件。追加カレンダーの予定は閲覧のみです。</span>
+          </div>
+
+          <div class="category-manage-list" id="calendar-manage-list" style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 300px; overflow-y: auto; padding-right: 2px;">
+            ${sources.length === 0 ? '<div style="text-align: center; padding: 1.5rem; color: var(--text-secondary); font-size: 0.85rem;">登録されているカレンダーがありません</div>' : ''}
+            ${sources.map((c, idx) => {
+              const dotColor = sanitizeCssHex(c.color) || 'var(--primary)';
+              const inaccessibleHtml = c.accessible === false
+                ? `<div style="display: flex; align-items: center; gap: 0.25rem; font-size: 0.72rem; color: #f59e0b; margin-top: 0.15rem;"><span class="material-symbols-rounded" style="font-size: 14px;">warning</span><span>取得できません（権限または購読を確認）</span></div>`
+                : '';
+              return `
+                <div class="category-manage-item" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.8rem; background: var(--bg-secondary); border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                  <div style="display: flex; align-items: flex-start; gap: 0.55rem; min-width: 0; flex: 1;">
+                    <span style="width: 11px; height: 11px; border-radius: 50%; background: ${dotColor}; flex-shrink: 0; margin-top: 0.35rem;"></span>
+                    <div style="min-width: 0; flex: 1;">
+                      <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                        <span style="font-size: 0.875rem; font-weight: 500; color: var(--text-primary); word-break: break-word;">${escapeHtml(c.name || c.id)}</span>
+                        ${c.isDefault ? '<span style="font-size: 0.68rem; background: rgba(var(--primary-rgb), 0.14); color: var(--primary); padding: 0.08rem 0.45rem; border-radius: 999px; font-weight: 600; flex-shrink: 0;">メイン</span>' : ''}
+                      </div>
+                      <div style="font-size: 0.7rem; font-family: monospace; color: var(--text-secondary); word-break: break-all; margin-top: 0.1rem;">${escapeHtml(c.id)}</div>
+                      ${inaccessibleHtml}
+                    </div>
+                  </div>
+                  ${!c.isDefault ? `
+                    <button type="button" onclick="removeCalendarFromModal(${idx})" style="width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); color: #ef4444; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;" title="削除">
+                      <span class="material-symbols-rounded" style="font-size: 18px;">delete</span>
+                    </button>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      showModal({
+        title: 'カレンダー管理',
+        fields: [],
+        submitText: '完了',
+        onSubmit: () => {
+          hideModal();
+        },
+        customContent: listHTML
+      });
+
+      setTimeout(() => {
+        const input = document.getElementById('manage-new-calendar-input');
+        if (!input) return;
+        input.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' && !ev.isComposing) {
+            ev.preventDefault();
+            handleAddCalendarFromModal();
+          }
+        });
+      }, 0);
+    }
+
+    /**
+     * カレンダー管理モーダルから新しいカレンダーIDを追加する
+     */
+    async function handleAddCalendarFromModal() {
+      if (calendarManageBusy) return;
+      const input = document.getElementById('manage-new-calendar-input');
+      if (!input) return;
+      const id = input.value.trim();
+      if (!id) {
+        showToast('カレンダーIDを入力してください', 'error');
+        return;
+      }
+
+      calendarManageBusy = true;
+      try {
+        const res = await callServer('addCalendarId', id);
+        if (!res || !res.success) {
+          showToast(escapeHtml((res && res.error) || 'カレンダーの追加に失敗しました'), 'error');
+          return;
+        }
+        await loadCalendarSources(true);
+        const addedName = (res.calendar && res.calendar.name) ? res.calendar.name : id;
+        showToast(`カレンダー「${escapeHtml(addedName)}」を追加しました`, 'success');
+        showCalendarManageModal();
+        loadEvents();
+      } catch (err) {
+        showToast('カレンダーの追加に失敗しました', 'error');
+      } finally {
+        calendarManageBusy = false;
+      }
+    }
+
+    /**
+     * カレンダー管理モーダルから登録済みカレンダーIDを削除する
+     *
+     * @param {number} idx - state.calendarSources 内のインデックス
+     */
+    async function removeCalendarFromModal(idx) {
+      if (calendarManageBusy) return;
+      const c = (state.calendarSources || [])[idx];
+      if (!c || c.isDefault) return;
+
+      const confirmed = await showConfirmModal({
+        title: 'カレンダーを削除',
+        message: 'このカレンダーをマイポータルの表示対象から外しますか？',
+        itemTitle: c.name || c.id,
+        itemMeta: c.id,
+        itemIcon: 'calendar_month',
+        note: 'Google カレンダー本体のカレンダーや予定は削除されません。',
+        confirmText: '削除する'
+      });
+      if (!confirmed) return;
+
+      calendarManageBusy = true;
+      try {
+        const res = await callServer('removeCalendarId', c.id);
+        if (!res || !res.success) {
+          showToast(escapeHtml((res && res.error) || 'カレンダーの削除に失敗しました'), 'error');
+          return;
+        }
+        await loadCalendarSources(true);
+        showToast(`カレンダー「${escapeHtml(c.name || c.id)}」を削除しました`, 'success');
+        showCalendarManageModal();
+        loadEvents();
+      } catch (err) {
+        showToast('カレンダーの削除に失敗しました', 'error');
+      } finally {
+        calendarManageBusy = false;
+      }
+    }
+
+    /**
      * Googleカレンダーの予定を削除する
      *
-     * @param {string} eventId - 削除対象イベントID
+     * @param {number} uid - loadEvents で付与したイベント連番
      */
-    async function deleteEvent(eventId) {
-      const ev = (state.events || []).find(e => e.id === eventId);
-      let itemMeta = '';
-      if (ev) {
-        const start = new Date(ev.startTime);
-        const end = new Date(ev.endTime);
-        const fmtDate = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
-        const fmtTime = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-
-        if (!isNaN(start.getTime())) {
-          const sDate = fmtDate(start);
-          const hasValidEnd = !isNaN(end.getTime());
-          const eDate = hasValidEnd ? fmtDate(end) : sDate;
-          if (ev.isAllDay) {
-            itemMeta = (hasValidEnd && start.toDateString() !== end.toDateString())
-              ? `${sDate} 〜 ${eDate}（終日）`
-              : `${sDate}（終日）`;
-          } else if (hasValidEnd) {
-            itemMeta = start.toDateString() === end.toDateString()
-              ? `${sDate} ${fmtTime(start)} 〜 ${fmtTime(end)}`
-              : `${sDate} ${fmtTime(start)} 〜 ${eDate} ${fmtTime(end)}`;
-          } else {
-            itemMeta = `${sDate} ${fmtTime(start)}`;
-          }
-        }
-        if (ev.location) {
-          itemMeta = itemMeta ? `${itemMeta} ・ ${ev.location}` : ev.location;
-        }
+    async function deleteEvent(uid) {
+      const ev = (state.events || []).find(e => e.uid === uid);
+      if (!ev || ev.readOnly) return;
+      let itemMeta = formatEventPeriodText(ev);
+      if (ev.location) {
+        itemMeta = itemMeta ? `${itemMeta} ・ ${ev.location}` : ev.location;
       }
 
       const confirmed = await showConfirmModal({
         title: '予定を削除',
         message: 'この予定を Google カレンダーから削除しますか？',
-        itemTitle: ev ? ev.title : '',
+        itemTitle: ev.title,
         itemMeta,
         itemIcon: 'event',
         confirmText: '削除する'
@@ -5907,7 +6342,7 @@
       if (!confirmed) return;
 
       try {
-        await callServer('deleteCalendarEvent', eventId);
+        await callServer('deleteCalendarEvent', ev.id);
         showToast('削除しました', 'success');
         loadEvents();
       } catch (err) {
@@ -6518,6 +6953,7 @@
           title: '📅 Google カレンダー',
           items: [
             '1週間の予定をまとめて表示',
+            '登録したカレンダーID（共有・祝日カレンダー等）の予定もまとめて表示',
             '終日・時間指定の予定を追加・編集・削除'
           ]
         },
@@ -6556,7 +6992,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.8</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.9</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">

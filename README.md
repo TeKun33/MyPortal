@@ -1,7 +1,7 @@
 # マイポータル (MyPortal)
 
 - **作成者**: TeKun33
-- **バージョン**: 1.1.7
+- **バージョン**: 1.1.9
 - **デプロイ先**: [Web App URL](https://script.google.com/macros/s/AKfycbw9pZTRX4idXfr5XPbreF1_6PLQnZsuDRsMR6f2jsvWbpO1y79KLCm1SHfUyrMYRMTD/exec)
 - **プラットフォーム**: Google Apps Script (GAS)
 
@@ -79,6 +79,7 @@ Gmail、Google カレンダー、Google Tasks、QRコード生成ツール、お
   - 終日イベント & 複数日にまたがる終日イベントに対応
 - **外部連携**: ヘッダーの「カレンダーを開く」ボタンから Google カレンダー を新規タブで開く。
 - **表示更新**: リスト内の予定を再取得することができる。
+- **複数カレンダー表示（カレンダーID登録）**: 「カレンダー管理」からカレンダーIDを登録すると、メインカレンダーに加えて共有・祝日カレンダー等の予定も週間ビューに表示できます（最大10件、凡例クリックで表示/非表示切り替え、追加カレンダーの予定は閲覧専用。事前にGoogleカレンダー側で対象のカレンダーを追加済みである必要があります）。
 
 #### Google Tasks (タスク)
 
@@ -185,11 +186,13 @@ Gmail、Google カレンダー、Google Tasks、QRコード生成ツール、お
 | **`bookmarks_count`** | ブックマーク保存チャンク数 | 文字列（例: `"1"`） |
 | **`bookmarks_0`, `bookmarks_1`, ...** | ブックマーク配列の分割 JSON（1チャンク最大 8,000 バイト） | JSON 配列 (`[{ title, url, category, icon, addedAt }, ...]`) |
 | **`qrFolderId`** | QRコード保存先フォルダ ID（本人所有フォルダ） | Google Drive フォルダ ID |
+| **`calendarIds`** | 追加表示するカレンダーIDの一覧 | JSON 配列（例: `["xxxx@group.calendar.google.com"]`） |
 
 ### 保存上限
 
 - **ブックマーク件数**: 最大 **500 件**
 - **ブックマーク合計サイズ**: 約 **400 KB**（`UserProperties` 全体上限 500 KB、1キー上限 9 KB に対する安全マージン）
+- **追加カレンダーID**: 最大 **10 件**
 
 ### 操作ログの出力
 
