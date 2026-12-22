@@ -20,6 +20,7 @@
  * 6. Google カレンダー連携 (週単位の予定取得〔登録カレンダーID含む〕、終日・時間指定予定の追加/編集/削除、表示カレンダーID管理)
  * 7. Google Tasks 連携 (タスク一覧取得、完了チェック、タスクの追加/編集/削除/リスト間移動、タスクリスト管理)
  * 8. QRコード Drive 保存 (生成したQRコード画像の本人マイドライブへの保存)
+ * 9. 一時メモ (UserProperties へのチャンク分割自動保存)
  *
  * 【UserProperties キー構成（各ユーザーごとに完全隔離）】
  * - settings        : ユーザー設定 JSON ({ theme, darkMode, categoryOrder })
@@ -27,6 +28,9 @@
  * - bookmarks_0..N  : ブックマーク配列の分割JSON（1チャンク最大8000バイト、合計最大400KB / 500件）
  * - qrFolderId      : QRコード保存先フォルダID（本人所有フォルダ）
  * - calendarIds     : 追加表示するカレンダーIDの配列 JSON（最大10件）
+ * - memo_count      : メモのチャンク数（文字列）
+ * - memo_chunk_0..N : メモ本文の分割文字列（1チャンク最大8000バイト、最大10,000文字）
+ * - memo_updatedAt  : メモの最終保存日時（ISO文字列）
  * ==========================================================================
  */
 /* ==========================================================================
@@ -40,6 +44,10 @@ const PROP_QR_FOLDER = 'qrFolderId';
 const PROP_CALENDAR_IDS = 'calendarIds';
 const MAX_CALENDAR_IDS = 10;
 const MAX_CALENDAR_ID_LEN = 256;
+const PROP_MEMO_COUNT = 'memo_count';
+const PROP_MEMO_PREFIX = 'memo_chunk_';
+const PROP_MEMO_UPDATED = 'memo_updatedAt';
+const MAX_MEMO_CHARS = 10000;
 const CHUNK_MAX_BYTES = 8000; // UserProperties の1値あたりの上限(9KB)に対する安全マージン
 const BOOKMARKS_MAX_TOTAL_BYTES = 400000; // UserProperties 全体の上限(500KB)に対する安全マージン
 const MAX_BOOKMARKS = 500;
@@ -408,6 +416,92 @@ function writeBookmarks_(bookmarks_save) {
     for (let i = chunks.length; i < oldCount; i++) {
         props.deleteProperty(PROP_BM_PREFIX + i);
     }
+}
+/**
+ * 文字列をサロゲートペアを分断せずに UTF-8 で maxBytes 以下のチャンクへ分割する
+ * @param {string} text - 分割対象文字列
+ * @param {number} maxBytes - 1チャンクあたりの最大UTF-8バイト数
+ * @returns {string[]} 分割済み文字列配列
+ */
+function splitUtf8Chunks_(text, maxBytes) {
+    const chunks = [];
+    let start = 0;
+    let bytes = 0;
+    let i = 0;
+    while (i < text.length) {
+        const code = text.charCodeAt(i);
+        let charLen = 1;
+        let charBytes;
+        if (code < 0x80) {
+            charBytes = 1;
+        }
+        else if (code < 0x800) {
+            charBytes = 2;
+        }
+        else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+            const next = text.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) {
+                charBytes = 4;
+                charLen = 2;
+            }
+            else {
+                charBytes = 3;
+            }
+        }
+        else {
+            charBytes = 3;
+        }
+        if (bytes + charBytes > maxBytes && i > start) {
+            chunks.push(text.slice(start, i));
+            start = i;
+            bytes = 0;
+        }
+        bytes += charBytes;
+        i += charLen;
+    }
+    if (start < text.length) {
+        chunks.push(text.slice(start));
+    }
+    return chunks;
+}
+/**
+ * UserProperties から一時メモを読み出す
+ * @returns {{ text: string, updatedAt: string }} メモ本文と最終保存日時
+ */
+function readMemo_() {
+    const props = props_();
+    const count = Math.max(0, parseInt(props.getProperty(PROP_MEMO_COUNT) || '0', 10) || 0);
+    let text = '';
+    for (let i = 0; i < count; i++) {
+        text += props.getProperty(PROP_MEMO_PREFIX + i) || '';
+    }
+    return {
+        text: text,
+        updatedAt: props.getProperty(PROP_MEMO_UPDATED) || ''
+    };
+}
+/**
+ * 一時メモをチャンク分割して UserProperties に保存する
+ * @param {string} text - 保存するメモ本文
+ * @returns {string} 最終保存日時（ISO文字列）
+ */
+function writeMemo_(text) {
+    const props = props_();
+    const oldCount = Math.max(0, parseInt(props.getProperty(PROP_MEMO_COUNT) || '0', 10) || 0);
+    const chunks = text ? splitUtf8Chunks_(text, CHUNK_MAX_BYTES) : [];
+    const updatedAt = new Date().toISOString();
+    const payload = {};
+    payload[PROP_MEMO_COUNT] = String(chunks.length);
+    payload[PROP_MEMO_UPDATED] = updatedAt;
+    for (let i = 0; i < chunks.length; i++) {
+        payload[PROP_MEMO_PREFIX + i] = chunks[i];
+    }
+    // 第2引数 false で既存キー（settings / bookmarks 等）を保持したまま一括更新
+    props.setProperties(payload, false);
+    for (let i = chunks.length; i < oldCount; i++) {
+        props.deleteProperty(PROP_MEMO_PREFIX + i);
+    }
+    return updatedAt;
 }
 /**
  * 日時文字列を Date オブジェクトへパースして検証する
@@ -1605,6 +1699,64 @@ function saveQRCodeToDrive(_clientEmail, base64Data, _fileName, mimeType) {
     }
     catch (error) {
         log_("QRコード", "QRコードの保存に失敗しました");
+        return {
+            success: false,
+            error: toClientError_(error)
+        };
+    }
+}
+/* ==========================================================================
+ * 8. 一時メモ機能
+ * ========================================================================== */
+/**
+ * ユーザーの一時メモを取得する
+ * @returns {Object} { success: boolean, text?: string, updatedAt?: string, error?: string }
+ */
+function getMemo() {
+    try {
+        getActiveEmail_();
+        const memo = readMemo_();
+        return {
+            success: true,
+            text: memo.text,
+            updatedAt: memo.updatedAt
+        };
+    }
+    catch (error) {
+        log_("メモ", "メモの取得に失敗しました");
+        return {
+            success: false,
+            error: toClientError_(error)
+        };
+    }
+}
+/**
+ * ユーザーの一時メモを保存する
+ * @param {unknown} text - 保存するメモ本文（最大10,000文字）
+ * @returns {Object} { success: boolean, updatedAt?: string, error?: string }
+ */
+function saveMemo(text) {
+    try {
+        getActiveEmail_();
+        if (typeof text !== 'string') {
+            throw userError_("メモの形式が不正です");
+        }
+        const normalized = text.replace(/\r\n?/g, '\n');
+        if (normalized.length > MAX_MEMO_CHARS) {
+            throw userError_(`メモは最大${MAX_MEMO_CHARS}文字まで保存できます`);
+        }
+        const cleaned = sanitizeMultilineString_(normalized, MAX_MEMO_CHARS);
+        return withUserLock_(() => {
+            const updatedAt = writeMemo_(cleaned);
+            log_("メモ", "メモを保存しました");
+            return {
+                success: true,
+                updatedAt: updatedAt
+            };
+        });
+    }
+    catch (error) {
+        log_("メモ", "メモの保存に失敗しました");
         return {
             success: false,
             error: toClientError_(error)

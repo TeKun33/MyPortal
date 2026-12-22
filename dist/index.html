@@ -2084,6 +2084,38 @@
       display: block;
     }
 
+    .memo-textarea {
+      width: 100%;
+      min-height: 320px;
+      height: 420px;
+      resize: vertical;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      tab-size: 4;
+    }
+
+    .memo-textarea:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+
+    #memo-save-status[data-status="error"] {
+      color: #ef4444 !important;
+      background: rgba(239, 68, 68, 0.08) !important;
+      border-color: rgba(239, 68, 68, 0.28) !important;
+    }
+
+    /* 5タブ化に伴い、狭い画面ではアイコンとラベルを縦積みにしてはみ出しを防止 */
+    @media (max-width: 480px) {
+      .tab-bar .tab {
+        flex-direction: column;
+        gap: 0.125rem !important;
+        padding: 0.4rem 0.125rem !important;
+        font-size: 0.68rem !important;
+        min-width: 0;
+      }
+    }
+
     @keyframes tabFadeIn {
       from {
         opacity: 0;
@@ -2431,7 +2463,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.1.9</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.2.0</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2546,9 +2578,9 @@
       </div>
     </section>
 
-    <!-- Tabbed Widget: Gmail / Calendar / Tasks -->
+    <!-- Tabbed Widget: Gmail / Calendar / Tasks / QR Code / Memo -->
     <!--  --------------------------------------------------------------------------
-          セクション 2: タブ統合ウィジェット (Gmail / カレンダー / Tasks / QRコード)
+          セクション 2: タブ統合ウィジェット (Gmail / カレンダー / Tasks / QRコード / メモ)
           -------------------------------------------------------------------------- -->
       <section class="widget tabbed-widget col-span-full p-4 sm:p-6 flex flex-col overflow-hidden" id="widget-tabbed">
       <div class="widget-header flex flex-col gap-3 sm:gap-4 mb-4 sm:mb-6">
@@ -2572,6 +2604,11 @@
             class="tab flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
             data-tab="qrcode" onclick="switchTab('qrcode')" title="QRコード (ショートカット: Q)">
             <span class="material-symbols-rounded text-base sm:text-xl">qr_code_2</span> QRコード
+          </button>
+          <button
+            class="tab flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-5 text-xs sm:text-sm font-medium relative z-10 whitespace-nowrap"
+            data-tab="memo" onclick="switchTab('memo')" title="メモ (ショートカット: N)">
+            <span class="material-symbols-rounded text-base sm:text-xl">edit_note</span> メモ
           </button>
           <div class="tab-indicator" id="tab-indicator"></div>
         </div>
@@ -2686,6 +2723,29 @@
               <span class="material-symbols-rounded text-base sm:text-lg">open_in_new</span>
               <span>ドライブを開く</span>
             </a>
+          </div>
+          <div id="tab-action-memo" style="display:none" class="flex flex-wrap items-center gap-2">
+            <span id="memo-save-status" data-status="loading"
+              class="text-xs font-medium flex items-center gap-1.5 py-1 px-2.5 rounded-full"
+              style="background: rgba(var(--primary-rgb), 0.1); color: var(--primary); border: 1px solid rgba(var(--primary-rgb), 0.2);">
+              <span class="material-symbols-rounded animate-spin" style="font-size: 14px;">sync</span>
+              <span>読み込み中...</span>
+            </span>
+            <button
+              class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer"
+              id="btn-refresh-memo" onclick="loadMemo()" title="メモを再読み込み">
+              <span class="material-symbols-rounded text-lg sm:text-xl">refresh</span>
+            </button>
+            <button
+              class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
+              onclick="copyMemo()" title="メモの内容をクリップボードにコピー">
+              <span class="material-symbols-rounded text-base sm:text-lg">content_copy</span> コピー
+            </button>
+            <button
+              class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
+              onclick="clearMemo()" title="メモの内容をすべて消去">
+              <span class="material-symbols-rounded text-base sm:text-lg">delete_sweep</span> クリア
+            </button>
           </div>
         </div>
       </div>
@@ -2820,6 +2880,17 @@
             </div>
           </div>
         </div>
+        <!-- [タブパネル 5] 一時メモ (自動保存) -->
+        <div class="tab-panel" id="panel-memo">
+          <div class="flex flex-col gap-2">
+            <textarea id="memo-textarea" class="form-control memo-textarea" maxlength="10000" spellcheck="false" aria-label="メモ" disabled
+              placeholder="ここに一時的なメモを自由に書けます。入力内容は自動で保存されます（Ctrl / ⌘ + S で即時保存）"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-secondary);">
+              <span>メモは Google アカウントごとに保存され、他の端末からも参照できます。</span>
+              <span id="memo-char-count" class="tabular-nums">0 / 10,000 文字</span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -2833,7 +2904,7 @@
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
     <div>
-      © 2026 マイポータル (v1.1.9) by TeKun33.
+      © 2026 マイポータル (v1.2.0) by TeKun33.
     </div>
   </footer>
 
@@ -4270,7 +4341,8 @@
             { id: 't3', title: '仕様書の確認', notes: '新機能の要件を精査する', due: new Date(Date.now() + 86400000).toISOString(), status: 'needsAction' }
           ]
         }
-      ]
+      ],
+      memo: { text: '', updatedAt: null }
     };
 
     /* ==========================================================================
@@ -4460,6 +4532,13 @@
             else if (functionName === 'saveQRCodeToDrive') {
               resolve({ success: true, url: 'https://drive.google.com/file/d/mock-qr-id/view' });
             }
+            else if (functionName === 'getMemo') {
+              resolve({ success: true, text: mockData.memo.text, updatedAt: mockData.memo.updatedAt });
+            }
+            else if (functionName === 'saveMemo') {
+              mockData.memo = { text: String(args[0] || ''), updatedAt: new Date().toISOString() };
+              resolve({ success: true, updatedAt: mockData.memo.updatedAt });
+            }
             else resolve({ success: true });
           }, 300);
         }
@@ -4505,6 +4584,7 @@
       setupCategoryDragAndDrop();
       setupTabShortcuts();
       setupConfirmModal();
+      setupMemo();
 
       // 初期タブをGmailに強制切り替え
       switchTab('gmail');
@@ -6895,6 +6975,7 @@
       loadEmails().catch(e => console.error('loadEmails error:', e));
       loadEvents().catch(e => console.error('loadEvents error:', e));
       loadTasks().catch(e => console.error('loadTasks error:', e));
+      loadMemo().catch(e => console.error('loadMemo error:', e));
     }
 
     /**
@@ -6973,6 +7054,13 @@
           ]
         },
         {
+          title: '📝 メモ',
+          items: [
+            '一時的なメモを自由に入力（自動保存・Ctrl/⌘+S で即時保存）',
+            'コピー・クリア操作、他の端末からも参照可能'
+          ]
+        },
+        {
           title: '🎨 カスタマイズ',
           items: [
             '5つのカラーテーマ（Ocean / Sunset / Forest / Lavender / Rose）',
@@ -6992,7 +7080,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.1.9</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.2.0</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
@@ -7020,7 +7108,8 @@
         { key: 'M', icon: 'mail', label: 'Gmail タブに切り替え' },
         { key: 'C', icon: 'calendar_month', label: 'カレンダータブに切り替え' },
         { key: 'T', icon: 'task_alt', label: 'タスクタブに切り替え' },
-        { key: 'Q', icon: 'qr_code_2', label: 'QRコードタブに切り替え' }
+        { key: 'Q', icon: 'qr_code_2', label: 'QRコードタブに切り替え' },
+        { key: 'N', icon: 'edit_note', label: 'メモタブに切り替え' }
       ];
 
       const rowsHtml = shortcuts.map(s => `
@@ -7442,20 +7531,266 @@
     }
 
     /* ==========================================================================
+       12.5 メモ機能 (Temporary Memo with Auto Save)
+       ========================================================================== */
+    const MEMO_MAX_CHARS = 10000;
+    const MEMO_AUTOSAVE_DELAY_MS = 1200;
+    const memoState = {
+      loaded: false,
+      loading: false,
+      saving: false,
+      savePromise: null,
+      lastSavedText: '',
+      updatedAt: null,
+      timerId: null
+    };
+
+    /**
+     * メモに未保存の変更があるかどうかを判定する
+     * @returns {boolean} 未保存の変更があれば true
+     */
+    function isMemoDirty() {
+      const ta = document.getElementById('memo-textarea');
+      return !!ta && memoState.loaded && ta.value !== memoState.lastSavedText;
+    }
+
+    /**
+     * ISO日時文字列を表示用の短い時刻表記に整形する
+     * @param {string|null} iso - ISO形式の日時文字列
+     * @returns {string} 整形済み時刻（当日なら HH:MM、それ以外は M/D HH:MM）
+     */
+    function formatMemoTime(iso) {
+      const d = new Date(iso);
+      if (!iso || isNaN(d.getTime())) return '';
+      const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+    }
+
+    /**
+     * メモの保存状態バッジを更新する
+     * @param {'saved'|'dirty'|'saving'|'loading'|'error'} type - 状態種別
+     * @param {string} text - 表示テキスト
+     */
+    function setMemoStatus(type, text) {
+      const el = document.getElementById('memo-save-status');
+      if (!el) return;
+      const icons = { saved: 'cloud_done', dirty: 'edit', saving: 'sync', loading: 'sync', error: 'cloud_off' };
+      el.dataset.status = type;
+      el.innerHTML = `<span class="material-symbols-rounded ${type === 'saving' || type === 'loading' ? 'animate-spin' : ''}" style="font-size:14px;">${icons[type] || 'info'}</span><span></span>`;
+      el.lastElementChild.textContent = text;
+    }
+
+    /**
+     * 保存済み状態時の表示ラベルを返す
+     * @returns {string} ラベル文字列
+     */
+    function savedMemoLabel() {
+      const t = formatMemoTime(memoState.updatedAt);
+      return t ? `保存済み (${t})` : '自動保存されます';
+    }
+
+    /**
+     * メモの文字数カウンターを更新する
+     */
+    function updateMemoCharCount() {
+      const ta = document.getElementById('memo-textarea');
+      const el = document.getElementById('memo-char-count');
+      if (!ta || !el) return;
+      el.textContent = `${ta.value.length.toLocaleString()} / ${MEMO_MAX_CHARS.toLocaleString()} 文字`;
+      el.style.color = ta.value.length >= MEMO_MAX_CHARS * 0.9 ? '#ef4444' : '';
+    }
+
+    /**
+     * サーバーから一時メモを読み込み、テキストエリアへ反映する
+     */
+    async function loadMemo() {
+      const ta = document.getElementById('memo-textarea');
+      if (!ta || memoState.loading) return;
+      if (isMemoDirty()) {
+        await saveMemo();
+        if (isMemoDirty()) {
+          showToast('未保存の変更があるため再読み込みを中止しました', 'error');
+          return;
+        }
+      }
+      memoState.loading = true;
+      ta.disabled = true;
+      setMemoStatus('loading', '読み込み中...');
+      try {
+        const res = await callServer('getMemo');
+        if (!res || res.success === false) {
+          throw new Error((res && res.error) || 'メモの取得に失敗しました');
+        }
+        ta.value = typeof res.text === 'string' ? res.text : '';
+        memoState.lastSavedText = ta.value;
+        memoState.updatedAt = res.updatedAt || null;
+        memoState.loaded = true;
+        ta.disabled = false;
+        setMemoStatus('saved', savedMemoLabel());
+      } catch (err) {
+        console.error('loadMemo error:', err);
+        setMemoStatus('error', '読み込み失敗（更新ボタンで再試行）');
+        // 未ロードのまま入力可能にするとサーバー上のメモを空で上書きする恐れがあるため無効のままにする
+        if (memoState.loaded) ta.disabled = false;
+      } finally {
+        memoState.loading = false;
+        updateMemoCharCount();
+      }
+    }
+
+    /**
+     * メモ入力時のハンドラ（文字数更新と自動保存デバウンス）
+     */
+    function onMemoInput() {
+      if (!memoState.loaded) return;
+      updateMemoCharCount();
+      clearTimeout(memoState.timerId);
+      if (!isMemoDirty()) {
+        if (!memoState.saving) setMemoStatus('saved', savedMemoLabel());
+        return;
+      }
+      setMemoStatus('dirty', '未保存の変更あり');
+      memoState.timerId = setTimeout(() => { saveMemo(); }, MEMO_AUTOSAVE_DELAY_MS);
+    }
+
+    /**
+     * 一時メモをサーバーに保存する（保存中に追加編集された場合は完了後に再保存する）
+     * @returns {Promise<void>}
+     */
+    function saveMemo() {
+      clearTimeout(memoState.timerId);
+      memoState.timerId = null;
+      const ta = document.getElementById('memo-textarea');
+      if (!ta || !memoState.loaded) return Promise.resolve();
+      if (memoState.saving) return memoState.savePromise;   // 完了後に dirty なら自動で再保存される
+      if (!isMemoDirty()) return Promise.resolve();
+      const text = ta.value;
+      memoState.saving = true;
+      setMemoStatus('saving', '保存中...');
+      memoState.savePromise = (async () => {
+        let failed = false;
+        try {
+          const res = await callServer('saveMemo', text);
+          if (!res || res.success === false) {
+            throw new Error((res && res.error) || 'メモの保存に失敗しました');
+          }
+          memoState.lastSavedText = text;
+          memoState.updatedAt = res.updatedAt || new Date().toISOString();
+        } catch (err) {
+          failed = true;
+          console.error('saveMemo error:', err);
+          setMemoStatus('error', '保存に失敗しました');
+          showToast((err && err.message) || 'メモの保存に失敗しました', 'error');
+        } finally {
+          memoState.saving = false;
+        }
+        if (failed) return;              // 自動リトライはしない（次の入力・blur・Ctrl+S で再試行）
+        if (isMemoDirty()) {
+          await saveMemo();
+          return;
+        }
+        setMemoStatus('saved', savedMemoLabel());
+      })();
+      return memoState.savePromise;
+    }
+
+    /**
+     * メモの内容をクリップボードへコピーする
+     */
+    async function copyMemo() {
+      const ta = document.getElementById('memo-textarea');
+      if (!ta || !ta.value) {
+        showToast('コピーする内容がありません', 'info');
+        return;
+      }
+      try {
+        if (!navigator.clipboard || !window.isSecureContext) {
+          throw new Error('Clipboard API unavailable');
+        }
+        await navigator.clipboard.writeText(ta.value);
+      } catch (_e) {
+        const s = ta.selectionStart;
+        const e2 = ta.selectionEnd;
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.setSelectionRange(s, e2);
+        if (!ok) {
+          showToast('コピーに失敗しました', 'error');
+          return;
+        }
+      }
+      showToast('メモをコピーしました', 'success');
+    }
+
+    /**
+     * 確認ダイアログ表示後にメモの内容をすべて消去して保存する
+     */
+    async function clearMemo() {
+      const ta = document.getElementById('memo-textarea');
+      if (!ta || !memoState.loaded) return;
+      if (!ta.value) {
+        showToast('メモは空です', 'info');
+        return;
+      }
+      const ok = await showConfirmModal({
+        title: 'メモのクリア',
+        headerIcon: 'delete_sweep',
+        message: 'メモの内容をすべて消去しますか？',
+        itemTitle: ta.value.trim().slice(0, 40) || '(空白のみ)',
+        itemMeta: `${ta.value.length.toLocaleString()} 文字`,
+        itemIcon: 'edit_note',
+        confirmText: 'クリアする'
+      });
+      if (!ok) return;
+      ta.value = '';
+      updateMemoCharCount();
+      await saveMemo();
+      if (!isMemoDirty()) showToast('メモをクリアしました', 'success');
+    }
+
+    /**
+     * メモ入力欄のイベントリスナー（自動保存・Ctrl/⌘+S・離脱警告）を登録する
+     */
+    function setupMemo() {
+      const ta = document.getElementById('memo-textarea');
+      if (!ta) return;
+      ta.addEventListener('input', onMemoInput);
+      ta.addEventListener('blur', () => {
+        if (isMemoDirty()) saveMemo();
+      });
+      ta.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveMemo();
+        } else if (e.key === 'Escape') {
+          ta.blur();
+        }
+      });
+      window.addEventListener('beforeunload', (e) => {
+        if (isMemoDirty() || memoState.saving) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+    }
+
+    /* ==========================================================================
        13. タブ切り替え制御 (Tab System Switching & Indicator Animation)
        ========================================================================== */
-    const DASHBOARD_TABS = ['gmail', 'calendar', 'tasks', 'qrcode'];
+    const DASHBOARD_TABS = ['gmail', 'calendar', 'tasks', 'qrcode', 'memo'];
     const TAB_SHORTCUTS = {
       m: 'gmail',
       c: 'calendar',
       t: 'tasks',
-      q: 'qrcode'
+      q: 'qrcode',
+      n: 'memo'
     };
 
     /**
-     * ダッシュボードのタブ (Gmail / カレンダー / タスク / QRコード) を切り替える
+     * ダッシュボードのタブ (Gmail / カレンダー / タスク / QRコード / メモ) を切り替える
      *
-     * @param {'gmail'|'calendar'|'tasks'|'qrcode'} tabName - 切り替え先のタブ識別名
+     * @param {'gmail'|'calendar'|'tasks'|'qrcode'|'memo'} tabName - 切り替え先のタブ識別名
      */
     function switchTab(tabName) {
       // Update tab buttons
@@ -7494,7 +7829,7 @@
 
     /**
      * ダッシュボードタブのキーボードショートカットを登録する
-     * - m: Gmail / c: カレンダー / t: タスク / q: QRコード
+     * - m: Gmail / c: カレンダー / t: タスク / q: QRコード / n: メモ
      */
     function setupTabShortcuts() {
       document.addEventListener('keydown', (e) => {
@@ -7520,6 +7855,10 @@
 
         e.preventDefault();
         switchTab(tabName);
+        if (tabName === 'memo') {
+          const ta = document.getElementById('memo-textarea');
+          if (ta && !ta.disabled) ta.focus();
+        }
       });
     }
 
