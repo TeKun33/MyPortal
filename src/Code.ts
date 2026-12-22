@@ -22,7 +22,7 @@
  * 9. 一時メモ (UserProperties へのチャンク分割自動保存)
  *
  * 【UserProperties キー構成（各ユーザーごとに完全隔離）】
- * - settings        : ユーザー設定 JSON ({ theme, darkMode, categoryOrder })
+ * - settings        : ユーザー設定 JSON ({ theme, darkMode, categoryOrder, tabOrder, hiddenTabs })
  * - bookmarks_count : ブックマーク保存チャンク数（文字列）
  * - bookmarks_0..N  : ブックマーク配列の分割JSON（1チャンク最大8000バイト、合計最大400KB / 500件）
  * - qrFolderId      : QRコード保存先フォルダID（本人所有フォルダ）
@@ -38,6 +38,7 @@
  * ========================================================================== */
 
 const ALLOWED_THEMES = ['ocean', 'sunset', 'forest', 'lavender', 'rose'];
+const ALLOWED_TABS = ['gmail', 'calendar', 'tasks', 'qrcode', 'memo'];
 const PROP_SETTINGS = 'settings';
 const PROP_BM_COUNT = 'bookmarks_count';
 const PROP_BM_PREFIX = 'bookmarks_';
@@ -70,6 +71,8 @@ interface StoredSettings {
   theme: string;
   darkMode: boolean;
   categoryOrder: string[];
+  tabOrder: string[];
+  hiddenTabs: string[];
 }
 
 interface StoredBookmark {
@@ -317,6 +320,48 @@ function sanitizeCategoryOrder_(category_array: unknown): string[] {
 }
 
 /**
+ * タブ並び順を検証し、許可外・重複を除去したうえで不足タブを既定順で末尾に補う
+ * @param {unknown} value - タブ並び順配列
+ * @returns {string[]} 正規化済みタブ並び順配列
+ */
+function sanitizeTabOrder_(value: unknown): string[] {
+  const result: string[] = [];
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const v = value[i];
+      if (typeof v === 'string' && ALLOWED_TABS.indexOf(v) !== -1 && result.indexOf(v) === -1) {
+        result.push(v);
+      }
+    }
+  }
+  for (let i = 0; i < ALLOWED_TABS.length; i++) {
+    const t = ALLOWED_TABS[i]!;
+    if (result.indexOf(t) === -1) {
+      result.push(t);
+    }
+  }
+  return result;
+}
+
+/**
+ * 非表示タブ一覧を検証する（全タブ非表示は不正として空配列に戻す）
+ * @param {unknown} value - 非表示タブ配列
+ * @returns {string[]} 正規化済み非表示タブ配列
+ */
+function sanitizeHiddenTabs_(value: unknown): string[] {
+  const result: string[] = [];
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const v = value[i];
+      if (typeof v === 'string' && ALLOWED_TABS.indexOf(v) !== -1 && result.indexOf(v) === -1) {
+        result.push(v);
+      }
+    }
+  }
+  return result.length >= ALLOWED_TABS.length ? [] : result;
+}
+
+/**
  * UserProperties から JSON 値を読み出す
  * @param {string} key - プロパティキー
  * @param {T} fallback - 読み込み/パース失敗時のフォールバック値
@@ -333,7 +378,7 @@ function readJson_<T>(key: string, fallback: T): T {
 }
 
 /**
- * ユーザー設定 (theme, darkMode, categoryOrder) を読み出す
+ * ユーザー設定 (theme, darkMode, categoryOrder, tabOrder, hiddenTabs) を読み出す
  * @returns {StoredSettings} 正規化済み設定
  */
 function readSettings_(): StoredSettings {
@@ -343,10 +388,14 @@ function readSettings_(): StoredSettings {
     : 'ocean';
   const darkMode = raw['darkMode'] === true;
   const categoryOrder = sanitizeCategoryOrder_(raw['categoryOrder']);
+  const tabOrder = sanitizeTabOrder_(raw['tabOrder']);
+  const hiddenTabs = sanitizeHiddenTabs_(raw['hiddenTabs']);
   return {
     theme: theme,
     darkMode: darkMode,
-    categoryOrder: categoryOrder
+    categoryOrder: categoryOrder,
+    tabOrder: tabOrder,
+    hiddenTabs: hiddenTabs
   };
 }
 
@@ -761,14 +810,18 @@ function getUserSettings(_clientEmail?: unknown) {
     return {
       theme: settings.theme,
       darkMode: settings.darkMode,
-      categoryOrder: settings.categoryOrder
+      categoryOrder: settings.categoryOrder,
+      tabOrder: settings.tabOrder,
+      hiddenTabs: settings.hiddenTabs
     };
   } catch (error) {
     console.error(error);
     return {
       theme: 'ocean',
       darkMode: false,
-      categoryOrder: []
+      categoryOrder: [],
+      tabOrder: ALLOWED_TABS.slice(),
+      hiddenTabs: []
     };
   }
 }
@@ -798,6 +851,12 @@ function saveUserSettings(_clientEmail: unknown, settings: unknown) {
       }
       if (Array.isArray(input['categoryOrder'])) {
         current.categoryOrder = sanitizeCategoryOrder_(input['categoryOrder']);
+      }
+      if (Array.isArray(input['tabOrder'])) {
+        current.tabOrder = sanitizeTabOrder_(input['tabOrder']);
+      }
+      if (Array.isArray(input['hiddenTabs'])) {
+        current.hiddenTabs = sanitizeHiddenTabs_(input['hiddenTabs']);
       }
 
       writeSettings_(current);
@@ -829,6 +888,43 @@ function saveCategoryOrder(_clientEmail: unknown, categoryOrder: unknown) {
     });
   } catch (error) {
     log_("カテゴリ", "カテゴリの並び順の更新に失敗しました");
+    return { success: false, error: toClientError_(error) };
+  }
+}
+
+/**
+ * 統合タブウィジェットのタブ並び順と非表示タブを保存する
+ * @param {unknown} tabOrder - タブ識別名の並び順配列
+ * @param {unknown} hiddenTabs - 非表示にするタブ識別名の配列
+ * @returns {Object} { success: boolean, tabOrder?: string[], hiddenTabs?: string[], error?: string }
+ */
+function saveTabLayout(tabOrder: unknown, hiddenTabs: unknown) {
+  try {
+    getActiveEmail_();
+    if (!Array.isArray(tabOrder) || !Array.isArray(hiddenTabs)) {
+      throw userError_("タブ設定の形式が不正です");
+    }
+    const order = sanitizeTabOrder_(tabOrder);
+    const hidden: string[] = [];
+    for (let i = 0; i < hiddenTabs.length; i++) {
+      const v = hiddenTabs[i];
+      if (typeof v === 'string' && ALLOWED_TABS.indexOf(v) !== -1 && hidden.indexOf(v) === -1) {
+        hidden.push(v);
+      }
+    }
+    if (hidden.length >= ALLOWED_TABS.length) {
+      throw userError_("少なくとも1つのタブを表示してください");
+    }
+    return withUserLock_(() => {
+      const current = readSettings_();
+      current.tabOrder = order;
+      current.hiddenTabs = hidden;
+      writeSettings_(current);
+      log_("タブ設定", "タブの並び順・表示設定を更新しました");
+      return { success: true, tabOrder: order, hiddenTabs: hidden };
+    });
+  } catch (error) {
+    log_("タブ設定", "タブの並び順・表示設定の更新に失敗しました");
     return { success: false, error: toClientError_(error) };
   }
 }

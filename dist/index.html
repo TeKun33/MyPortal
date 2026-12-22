@@ -2105,6 +2105,77 @@
       border-color: rgba(239, 68, 68, 0.28) !important;
     }
 
+    /* タブの並び替え・表示/非表示スタイル */
+    .tab.tab-hidden {
+      display: none !important;
+    }
+
+    .tab[draggable="true"] {
+      -webkit-user-drag: element;
+    }
+
+    .tab.dragging {
+      opacity: 0.4;
+    }
+
+    .tab.drag-over {
+      outline: 2px dashed var(--primary);
+      outline-offset: -2px;
+    }
+
+    .tab-visibility-switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .tab-visibility-switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .tab-visibility-switch .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border-color);
+      border-radius: 999px;
+      transition: var(--transition);
+    }
+
+    .tab-visibility-switch .slider::before {
+      content: '';
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: var(--transition);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    .tab-visibility-switch input:checked + .slider {
+      background: var(--primary);
+    }
+
+    .tab-visibility-switch input:checked + .slider::before {
+      transform: translateX(16px);
+    }
+
+    .tab-visibility-switch input:focus-visible + .slider {
+      box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.3);
+    }
+
+    .tab-manage-item.is-hidden .tab-manage-label {
+      opacity: 0.45;
+    }
+
     /* 5タブ化に伴い、狭い画面ではアイコンとラベルを縦積みにしてはみ出しを防止 */
     @media (max-width: 480px) {
       .tab-bar .tab {
@@ -2463,7 +2534,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.2.0</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.2.1</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2613,7 +2684,12 @@
           <div class="tab-indicator" id="tab-indicator"></div>
         </div>
         <div class="tab-header-row flex flex-wrap justify-between items-center gap-2 w-full">
-          <div></div>
+          <div class="flex items-center">
+            <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center cursor-pointer"
+              id="btn-manage-tabs" onclick="showTabManageModal()" title="タブの並び替え・表示/非表示">
+              <span class="material-symbols-rounded text-lg sm:text-xl">tune</span>
+            </button>
+          </div>
           <div id="tab-action-gmail" class="flex items-center gap-2">
             <span id="gmail-loading-badge"
               class="hidden text-xs font-medium flex items-center gap-1.5 py-1 px-2.5 rounded-full"
@@ -2904,7 +2980,7 @@
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
     <div>
-      © 2026 マイポータル (v1.2.0) by TeKun33.
+      © 2026 マイポータル (v1.2.1) by TeKun33.
     </div>
   </footer>
 
@@ -4297,6 +4373,29 @@
       activeBookmarkCategory: null
     };
 
+    // 統合タブの定義・レイアウト管理状態（init の即時呼び出しによる TDZ 回避のためここで宣言）
+    const DASHBOARD_TABS = ['gmail', 'calendar', 'tasks', 'qrcode', 'memo'];
+    const TAB_SHORTCUTS = {
+      m: 'gmail',
+      c: 'calendar',
+      t: 'tasks',
+      q: 'qrcode',
+      n: 'memo'
+    };
+    const TAB_META = {
+      gmail:    { label: 'Gmail',     icon: 'mail',           key: 'M' },
+      calendar: { label: 'カレンダー', icon: 'calendar_month', key: 'C' },
+      tasks:    { label: 'タスク',     icon: 'task_alt',       key: 'T' },
+      qrcode:   { label: 'QRコード',   icon: 'qr_code_2',      key: 'Q' },
+      memo:     { label: 'メモ',       icon: 'edit_note',      key: 'N' }
+    };
+    const TAB_LAYOUT_CACHE_KEY = 'myportal_tab_layout';
+    const TAB_LAYOUT_SAVE_DELAY_MS = 600;
+    const tabDataLoaded = new Set();
+    let tabLayoutSaveTimer = null;
+    let appDataStarted = false;
+    let tabDragSrc = null;
+
     /* ==========================================================================
        3. 開発・ローカルテスト用モックデータ (Mock Data)
        ==========================================================================
@@ -4539,6 +4638,11 @@
               mockData.memo = { text: String(args[0] || ''), updatedAt: new Date().toISOString() };
               resolve({ success: true, updatedAt: mockData.memo.updatedAt });
             }
+            else if (functionName === 'saveTabLayout') {
+              mockData.settings.tabOrder = args[0] || [];
+              mockData.settings.hiddenTabs = args[1] || [];
+              resolve({ success: true, tabOrder: mockData.settings.tabOrder, hiddenTabs: mockData.settings.hiddenTabs });
+            }
             else resolve({ success: true });
           }, 300);
         }
@@ -4585,9 +4689,12 @@
       setupTabShortcuts();
       setupConfirmModal();
       setupMemo();
+      setupTabBarDragAndDrop();
 
-      // 初期タブをGmailに強制切り替え
-      switchTab('gmail');
+      // キャッシュ済みのタブ並び順・表示設定を即時適用し、先頭の表示タブを初期タブにする
+      loadCachedTabLayout();
+      applyTabLayout();
+      switchTab(getTabLayout().visible[0]);
 
       // メールアドレス取得
       try {
@@ -4640,6 +4747,8 @@
         const mim = document.getElementById('mode-icon-mobile');
         if (mim) mim.textContent = 'dark_mode';
       }
+      applyTabLayout();
+      cacheTabLayout();
     }
 
     /**
@@ -6972,10 +7081,8 @@
      */
     function loadAppData() {
       loadBookmarks().catch(e => console.error('loadBookmarks error:', e));
-      loadEmails().catch(e => console.error('loadEmails error:', e));
-      loadEvents().catch(e => console.error('loadEvents error:', e));
-      loadTasks().catch(e => console.error('loadTasks error:', e));
-      loadMemo().catch(e => console.error('loadMemo error:', e));
+      appDataStarted = true;
+      getTabLayout().visible.forEach(ensureTabDataLoaded);
     }
 
     /**
@@ -7064,7 +7171,8 @@
           title: '🎨 カスタマイズ',
           items: [
             '5つのカラーテーマ（Ocean / Sunset / Forest / Lavender / Rose）',
-            'ライト / ダークモードの切り替え（設定は自動で保存）'
+            'ライト / ダークモードの切り替え（設定は自動で保存）',
+            '統合タブウィジェットのタブの並び替え・表示／非表示（ドラッグ＆ドロップ対応）'
           ]
         }
       ];
@@ -7080,7 +7188,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.2.0</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.2.1</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
@@ -7104,17 +7212,17 @@
      * 利用可能なキーボードショートカット一覧モーダルを表示する
      */
     function showShortcutsModal() {
-      const shortcuts = [
-        { key: 'M', icon: 'mail', label: 'Gmail タブに切り替え' },
-        { key: 'C', icon: 'calendar_month', label: 'カレンダータブに切り替え' },
-        { key: 'T', icon: 'task_alt', label: 'タスクタブに切り替え' },
-        { key: 'Q', icon: 'qr_code_2', label: 'QRコードタブに切り替え' },
-        { key: 'N', icon: 'edit_note', label: 'メモタブに切り替え' }
-      ];
+      const l = getTabLayout();
+      const shortcuts = l.order.map(name => ({
+        key: TAB_META[name].key,
+        icon: TAB_META[name].icon,
+        label: (name === 'gmail' ? 'Gmail タブに切り替え' : TAB_META[name].label + 'タブに切り替え') + (l.hidden.includes(name) ? '（非表示中）' : ''),
+        hidden: l.hidden.includes(name)
+      }));
 
       const rowsHtml = shortcuts.map(s => `
         <div class="flex items-center justify-between gap-3 py-2 px-3 rounded-lg"
-          style="background: var(--bg-primary); border: 1px solid var(--border-color);">
+          style="background: var(--bg-primary); border: 1px solid var(--border-color);${s.hidden ? ' opacity: 0.5;' : ''}">
           <div class="flex items-center gap-2 text-xs sm:text-sm" style="color: var(--text-primary);">
             <span class="material-symbols-rounded text-base" style="color: var(--primary);">${s.icon}</span>
             <span>${s.label}</span>
@@ -7131,7 +7239,7 @@
           </div>
         </div>
         <p class="text-xs opacity-75 leading-relaxed pt-2" style="color: var(--text-secondary); border-top: 1px solid var(--border-color);">
-          ※ 入力欄にフォーカス中、日本語変換中（IME）、モーダル表示中、および修飾キー（Ctrl / Cmd / Alt / Shift）併用時は誤操作防止のため無効になります。
+          ※ 入力欄にフォーカス中、日本語変換中（IME）、モーダル表示中、および修飾キー（Ctrl / Cmd / Alt / Shift）併用時は誤操作防止のため無効になります。非表示のタブのショートカットは無効になります。
         </p>
       `;
 
@@ -7778,14 +7886,268 @@
     /* ==========================================================================
        13. タブ切り替え制御 (Tab System Switching & Indicator Animation)
        ========================================================================== */
-    const DASHBOARD_TABS = ['gmail', 'calendar', 'tasks', 'qrcode', 'memo'];
-    const TAB_SHORTCUTS = {
-      m: 'gmail',
-      c: 'calendar',
-      t: 'tasks',
-      q: 'qrcode',
-      n: 'memo'
-    };
+    /**
+     * タブ並び順と非表示一覧を正規化する（不足タブ補完・全非表示防止）
+     * @param {string[]} order - タブ並び順
+     * @param {string[]} hidden - 非表示タブ一覧
+     * @returns {{ order: string[], hidden: string[], visible: string[] }} 正規化済みレイアウト
+     */
+    function normalizeTabLayout(order, hidden) {
+      const o = [];
+      (Array.isArray(order) ? order : []).forEach(t => { if (DASHBOARD_TABS.includes(t) && !o.includes(t)) o.push(t); });
+      DASHBOARD_TABS.forEach(t => { if (!o.includes(t)) o.push(t); });
+      let h = [];
+      (Array.isArray(hidden) ? hidden : []).forEach(t => { if (DASHBOARD_TABS.includes(t) && !h.includes(t)) h.push(t); });
+      if (h.length >= DASHBOARD_TABS.length) h = [];
+      return { order: o, hidden: h, visible: o.filter(t => !h.includes(t)) };
+    }
+
+    /**
+     * 現在のタブレイアウト設定を state.settings から正規化して取得する
+     * @returns {{ order: string[], hidden: string[], visible: string[] }} レイアウト情報
+     */
+    function getTabLayout() {
+      const s = state.settings || {};
+      return normalizeTabLayout(s.tabOrder, s.hiddenTabs);
+    }
+
+    /**
+     * 現在のタブレイアウトを localStorage にキャッシュする
+     */
+    function cacheTabLayout() {
+      const l = getTabLayout();
+      try {
+        localStorage.setItem(TAB_LAYOUT_CACHE_KEY, JSON.stringify({ tabOrder: l.order, hiddenTabs: l.hidden }));
+      } catch (e) { }
+    }
+
+    /**
+     * localStorage にキャッシュされたタブレイアウトを state.settings に読み込む
+     */
+    function loadCachedTabLayout() {
+      try {
+        const raw = localStorage.getItem(TAB_LAYOUT_CACHE_KEY);
+        if (!raw) return;
+        const c = JSON.parse(raw);
+        const l = normalizeTabLayout(c && c.tabOrder, c && c.hiddenTabs);
+        if (!state.settings) state.settings = {};
+        state.settings.tabOrder = l.order;
+        state.settings.hiddenTabs = l.hidden;
+      } catch (e) { }
+    }
+
+    /**
+     * 指定タブのデータが未読み込みの場合のみ初回ロードを実行する
+     * @param {string} name - タブ識別名
+     */
+    function ensureTabDataLoaded(name) {
+      const loaders = { gmail: loadEmails, calendar: loadEvents, tasks: loadTasks, memo: loadMemo };
+      const loader = loaders[name];
+      if (!loader || tabDataLoaded.has(name)) return;
+      tabDataLoaded.add(name);
+      Promise.resolve().then(() => loader()).catch(e => {
+        console.error(`load ${name} error:`, e);
+        tabDataLoaded.delete(name);
+      });
+    }
+
+    /**
+     * 現在のタブレイアウト（並び順・表示/非表示・ドラッグ属性）を DOM に反映する
+     */
+    function applyTabLayout() {
+      const bar = document.getElementById('tab-bar');
+      const indicator = document.getElementById('tab-indicator');
+      if (!bar || !indicator) return;
+      const layout = getTabLayout();
+      layout.order.forEach(name => {
+        const btn = bar.querySelector(`.tab[data-tab="${name}"]`);
+        if (!btn) return;
+        bar.insertBefore(btn, indicator);
+        btn.classList.toggle('tab-hidden', layout.hidden.includes(name));
+        btn.setAttribute('draggable', 'true');
+      });
+      const active = bar.querySelector('.tab.active');
+      const activeName = active ? active.dataset.tab : null;
+      if (!activeName || layout.hidden.includes(activeName)) {
+        switchTab(layout.visible[0]);
+      } else {
+        updateTabIndicator();
+      }
+      if (appDataStarted) layout.visible.forEach(ensureTabDataLoaded);
+    }
+
+    /**
+     * タブレイアウトを更新して即時反映し、デバウンス後にサーバーへ保存する
+     * @param {string[]} order - 新しいタブ並び順
+     * @param {string[]} hidden - 新しい非表示タブ一覧
+     */
+    function setTabLayout(order, hidden) {
+      const l = normalizeTabLayout(order, hidden);
+      if (!state.settings) state.settings = {};
+      state.settings.tabOrder = l.order;
+      state.settings.hiddenTabs = l.hidden;
+      cacheTabLayout();
+      applyTabLayout();
+      clearTimeout(tabLayoutSaveTimer);
+      tabLayoutSaveTimer = setTimeout(async () => {
+        try {
+          const res = await callServer('saveTabLayout', l.order, l.hidden);
+          if (!res || res.success === false) {
+            throw new Error((res && res.error) || 'タブ設定の保存に失敗しました');
+          }
+        } catch (err) {
+          console.error('saveTabLayout error:', err);
+          showToast('タブ設定の保存に失敗しました', 'error');
+        }
+      }, TAB_LAYOUT_SAVE_DELAY_MS);
+    }
+
+    /**
+     * 統合タブウィジェットの並び替え・表示/非表示設定モーダルを表示する
+     */
+    function showTabManageModal() {
+      const l = getTabLayout();
+      const rowsHtml = l.order.map((name, idx) => {
+        const meta = TAB_META[name];
+        const hidden = l.hidden.includes(name);
+        const visible = !hidden;
+        const upDisabled = idx === 0;
+        const downDisabled = idx === l.order.length - 1;
+        return `
+          <div class="tab-manage-item ${hidden ? 'is-hidden' : ''}" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.8rem; background: var(--bg-secondary); border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+            <div class="tab-manage-label" style="display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1;">
+              <span class="material-symbols-rounded" style="font-size: 18px; color: var(--primary); flex-shrink: 0;">${meta.icon}</span>
+              <span style="font-size: 0.875rem; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${meta.label}</span>
+              <kbd class="font-mono font-semibold px-1.5 py-0.5 rounded" style="font-size: 0.68rem; background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border-color); flex-shrink: 0;">${meta.key}</kbd>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0;">
+              <label class="tab-visibility-switch" title="表示 / 非表示">
+                <input type="checkbox" ${visible ? 'checked' : ''} onchange="toggleTabVisibility('${name}', this.checked)">
+                <span class="slider"></span>
+              </label>
+              <button type="button" onclick="moveTabInManage('${name}', -1)" ${upDisabled ? 'disabled style="opacity: 0.3; cursor: not-allowed; width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); display: flex; align-items: center; justify-content: center;"' : 'style="width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: center;"'} title="上へ移動">
+                <span class="material-symbols-rounded" style="font-size: 18px;">keyboard_arrow_up</span>
+              </button>
+              <button type="button" onclick="moveTabInManage('${name}', 1)" ${downDisabled ? 'disabled style="opacity: 0.3; cursor: not-allowed; width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); display: flex; align-items: center; justify-content: center;"' : 'style="width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: center;"'} title="下へ移動">
+                <span class="material-symbols-rounded" style="font-size: 18px;">keyboard_arrow_down</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const html = `
+        <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div style="font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4; display: flex; align-items: center; gap: 0.35rem;">
+            <span class="material-symbols-rounded" style="font-size: 15px; color: var(--primary);">swap_vert</span>
+            <span>上下ボタンで並び替え、スイッチで表示／非表示を切り替えられます（PCではタブを直接ドラッグして並び替えも可能）</span>
+          </div>
+          <div id="tab-manage-list" style="display: flex; flex-direction: column; gap: 0.4rem;">
+            ${rowsHtml}
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: var(--text-secondary); padding-top: 0.25rem; border-top: 1px solid var(--border-color);">
+            <span class="tabular-nums">表示中: ${l.visible.length} / ${DASHBOARD_TABS.length}</span>
+            <button type="button" class="btn btn-secondary btn-sm cursor-pointer" onclick="resetTabLayout()" style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.35rem 0.8rem; font-size: 0.8rem;">
+              <span class="material-symbols-rounded" style="font-size: 16px;">restart_alt</span>初期設定に戻す
+            </button>
+          </div>
+        </div>
+      `;
+
+      showModal({
+        title: 'タブの並び替え・表示設定',
+        fields: [],
+        submitText: '完了',
+        onSubmit: () => hideModal(),
+        customContent: html
+      });
+    }
+
+    /**
+     * 管理モーダル内で指定タブを上下に1つ移動する
+     * @param {string} name - タブ識別名
+     * @param {-1|1} direction - -1 (上) または +1 (下)
+     */
+    function moveTabInManage(name, direction) {
+      const l = getTabLayout();
+      const from = l.order.indexOf(name);
+      const to = from + direction;
+      if (from === -1 || to < 0 || to >= l.order.length) return;
+      l.order.splice(from, 1);
+      l.order.splice(to, 0, name);
+      setTabLayout(l.order, l.hidden);
+      showTabManageModal();
+    }
+
+    /**
+     * 指定タブの表示／非表示を切り替える（最低1タブ表示を維持）
+     * @param {string} name - タブ識別名
+     * @param {boolean} visible - 表示する場合 true
+     */
+    function toggleTabVisibility(name, visible) {
+      const l = getTabLayout();
+      const hidden = l.hidden.filter(t => t !== name);
+      if (!visible) hidden.push(name);
+      if (hidden.length >= DASHBOARD_TABS.length) {
+        showToast('少なくとも1つのタブを表示してください', 'error');
+        showTabManageModal();
+        return;
+      }
+      setTabLayout(l.order, hidden);
+      showTabManageModal();
+    }
+
+    /**
+     * タブの並び順と表示設定を初期状態にリセットする
+     */
+    function resetTabLayout() {
+      setTabLayout([...DASHBOARD_TABS], []);
+      showTabManageModal();
+      showToast('タブ設定を初期状態に戻しました', 'success');
+    }
+
+    /**
+     * タブバー上でのドラッグ＆ドロップ並び替えを初期化する
+     */
+    function setupTabBarDragAndDrop() {
+      const bar = document.getElementById('tab-bar');
+      if (!bar) return;
+      const clear = () => bar.querySelectorAll('.tab.drag-over, .tab.dragging').forEach(t => t.classList.remove('drag-over', 'dragging'));
+      bar.addEventListener('dragstart', (e) => {
+        const tab = e.target.closest('.tab');
+        if (!tab) return;
+        tabDragSrc = tab.dataset.tab;
+        tab.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', tabDragSrc);
+      });
+      bar.addEventListener('dragover', (e) => {
+        if (!tabDragSrc) return;
+        const tab = e.target.closest('.tab');
+        if (!tab) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        bar.querySelectorAll('.tab.drag-over').forEach(t => { if (t !== tab) t.classList.remove('drag-over'); });
+        if (tab.dataset.tab !== tabDragSrc) tab.classList.add('drag-over');
+      });
+      bar.addEventListener('drop', (e) => {
+        if (!tabDragSrc) return;
+        e.preventDefault();
+        const tab = e.target.closest('.tab');
+        const target = tab ? tab.dataset.tab : null;
+        const src = tabDragSrc;
+        tabDragSrc = null;
+        clear();
+        if (!target || target === src) return;
+        const l = getTabLayout();
+        const from = l.order.indexOf(src);
+        const to = l.order.indexOf(target);
+        l.order.splice(from, 1);
+        l.order.splice(to, 0, src);
+        setTabLayout(l.order, l.hidden);
+      });
+      bar.addEventListener('dragend', () => { tabDragSrc = null; clear(); });
+    }
 
     /**
      * ダッシュボードのタブ (Gmail / カレンダー / タスク / QRコード / メモ) を切り替える
@@ -7852,6 +8214,7 @@
 
         const tabName = TAB_SHORTCUTS[e.key.toLowerCase()];
         if (!tabName) return;
+        if (getTabLayout().hidden.includes(tabName)) return;
 
         e.preventDefault();
         switchTab(tabName);
