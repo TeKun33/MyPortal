@@ -2534,7 +2534,7 @@
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">マイポータル</h1>
         <span
           class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity"
-          onclick="showAboutModal()" title="マイポータルについて">v1.2.1</span>
+          onclick="showAboutModal()" title="マイポータルについて">v1.2.2</span>
       </div>
       <!-- モバイル用クイック設定（テーマ & ダークモード） -->
       <div class="header-mobile-controls flex items-center gap-2 md:hidden">
@@ -2685,9 +2685,10 @@
         </div>
         <div class="tab-header-row flex flex-wrap justify-between items-center gap-2 w-full">
           <div class="flex items-center">
-            <button class="icon-btn w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center cursor-pointer"
+            <button
+              class="tab-link-btn py-1.5 px-3 sm:py-2 sm:px-4 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1 cursor-pointer"
               id="btn-manage-tabs" onclick="showTabManageModal()" title="タブの並び替え・表示/非表示">
-              <span class="material-symbols-rounded text-lg sm:text-xl">tune</span>
+              <span class="material-symbols-rounded text-base sm:text-lg">tab</span> タブ管理
             </button>
           </div>
           <div id="tab-action-gmail" class="flex items-center gap-2">
@@ -2980,7 +2981,7 @@
       <span class="sm:hidden text-primary user-email-footer" id="user-email-footer"></span>
     </div>
     <div>
-      © 2026 マイポータル (v1.2.1) by TeKun33.
+      © 2026 マイポータル (v1.2.2) by TeKun33.
     </div>
   </footer>
 
@@ -7188,7 +7189,7 @@
       const content = `
         <div class="pb-3" style="border-bottom: 1px solid var(--border-color);">
           <div class="flex items-center gap-2 mb-2">
-            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.2.1</span>
+            <span class="version-tag text-xs font-semibold py-0.5 px-2.5 rounded-full">v1.2.2</span>
             <span class="text-xs font-medium opacity-70" style="color: var(--text-secondary);">マイポータルとは</span>
           </div>
           <p class="text-xs leading-relaxed opacity-90" style="color: var(--text-primary);">
